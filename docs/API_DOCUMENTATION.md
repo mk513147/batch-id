@@ -56,16 +56,28 @@ Requests other than GET, HEAD and OPTIONS must send an `Origin` header equal to 
 | `POST /api/presets` | `{ name, width, height, dpi, eyeLine, headHeight }`, in pixels and fractions of the height. Adds a size only this user can see, up to 20 |
 | `DELETE /api/presets/:id` | Removes one of the user's own sizes. Batches that use it keep it |
 | `POST /api/batches` | `{ requestKey }`, a UUID. Repeating it returns the same batch |
+| `GET /api/batches` | Batch history, newest first, 20 at a time. Pass `next` as `?before=` for older ones |
 | `GET /api/batches/:id` | The batch, its uploads and its photos. Poll it while an upload is `extracting`, a photo is `processing` or a final photo is `rendering` |
 | `POST /api/batches/:id/process` | `{ presetId }`. Closes the batch to uploads and queues its photos. Repeating it with the same size changes nothing |
 | `PUT /api/batches/:id/size` | `{ presetId }`. Crops all photos again. Replaces edits and removes final photos |
 | `POST /api/batches/:id/export` | `{ format, enlarge }`. Makes the final photos that do not exist yet in this format |
+| `GET /api/batches/:id/download` | All final photos as one ZIP file |
+| `DELETE /api/batches/:id` | Delete the batch and all its files. See below |
 | `PUT /api/batches/:id/uploads/:key` | Upload one photo or ZIP. See below |
 | `DELETE /api/batches/:id/uploads/:key` | Cancel an unfinished upload. Finished uploads are returned unchanged |
 
 All `/api/batches` endpoints require a session. Another user's batch is reported as `NOT_FOUND`.
 
 Sessions are HttpOnly cookies. Except for sign-out, `/api/auth` requests are limited to about 20 a minute per IP address and per email. The input and output schemas are in `packages/contracts`.
+
+## Batch status
+
+| Status | Meaning |
+|---|---|
+| `open` | Accepts uploads |
+| `submitted` | Processed or being processed. Photos can be edited |
+| `deleting` | Expired or deleted by the user. Nothing in it can be opened any more, but not all files are gone yet |
+| `deleted` | Storage has confirmed the deletion of every file. `deletedAt` says when |
 
 ## Photo results
 
@@ -122,7 +134,7 @@ A processed file returns 200 with its `status`, even if it was refused:
 | `uploading` | Not finished. Retry with the same key, or cancel it |
 
 - **Retries** with the same key are safe: they never charge twice, and the newest attempt replaces older ones.
-- **Expired sessions** are not renewed here, nor by the photo files above. On `UNAUTHENTICATED`, call `GET /api/account`, then retry.
+- **Expired sessions** are not renewed here, nor by the photo files and ZIP download above. On `UNAUTHENTICATED`, call `GET /api/account`, then retry.
 - **ZIP results** list refused files in `rejectedFiles`, up to 200.
 - **Rate limit:** about 300 uploads and new batches a minute for each user.
 - **ZIP size:** at most 100 MB, which is Cloudflare's limit for one request, and never more than the plan allows.

@@ -1,14 +1,13 @@
-import { Readable } from 'node:stream';
-import { pipeline } from 'node:stream/promises';
-import type { ReadableStream as NodeReadableStream } from 'node:stream/web';
 import { fitCrop, saveCropInputSchema, skipPhotoInputSchema, type CropEdit } from '@batch-id/contracts';
 import { Router, type Request } from 'express';
 import { z } from 'zod';
 import type { Database, UseDatabase } from '../../db/client.ts';
 import { AppError } from '../../http/errors.ts';
+import type { SendBody } from '../../http/send-body.ts';
 import { parseInput } from '../../http/validate.ts';
 import type { ObjectStorage } from '../../storage/object-storage.ts';
 import type { Authenticated, RequireSession } from '../auth/session.ts';
+import { outputName } from '../batches/file-name.ts';
 import { getBatch } from '../batches/queries.ts';
 import { applyCrop } from './apply-crop.ts';
 import {
@@ -29,6 +28,7 @@ interface PhotoRouteDependencies {
   requireCurrentSession: RequireSession;
   useDatabase: UseDatabase;
   storage: ObjectStorage;
+  sendBody: SendBody;
 }
 
 const photoParams = z.object({ batchId: z.uuid(), photoId: z.uuid() });
@@ -65,7 +65,8 @@ async function readCrop(db: Database, ref: PhotoRef, crop: CropEdit) {
 }
 
 /** Mounted below a batch, whose ID is in the path. */
-export function photoRoutes({ authenticated, requireCurrentSession, useDatabase, storage }: PhotoRouteDependencies): Router {
+export function photoRoutes(deps: PhotoRouteDependencies): Router {
+  const { authenticated, requireCurrentSession, useDatabase, storage, sendBody } = deps;
   const router = Router({ mergeParams: true });
   const refOf = (req: Request, userId: string): PhotoRef => ({ userId, ...parseInput(photoParams, req.params) });
 
@@ -134,12 +135,9 @@ export function photoRoutes({ authenticated, requireCurrentSession, useDatabase,
     const file = await useDatabase((db) => getPhotoFile(db, { userId, ...ids }, kind));
     const object = file && (await storage.get(file.storageKey));
     if (!file || !object) throw new AppError(404, 'NOT_FOUND', 'This file does not exist.');
-    res.type(file.format).setHeader('Content-Length', object.size);
-    if (kind === 'output') {
-      const name = file.photoName.replace(/\.[^.]*$/, '');
-      res.attachment(`${name}.${file.format === 'jpeg' ? 'jpg' : file.format}`);
-    }
-    await pipeline(Readable.fromWeb(object.body as NodeReadableStream), res);
+    if (kind === 'output') res.attachment(outputName(file.photoName, file.format));
+    res.type(file.format);
+    await sendBody(res, object.size, (out) => object.body.pipeTo(out));
   });
 
   return router;

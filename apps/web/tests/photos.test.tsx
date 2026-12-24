@@ -186,7 +186,10 @@ describe('crop editor', () => {
     const photos = [photoOf(), photoOf({ name: 'second.jpg' })];
     const { stage } = await openEditor(photos);
     const confirm = answer(false);
+    const reload = () => window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
+    expect(reload()).toBe(true);
     fireEvent.keyDown(stage, { key: '+' });
+    expect(reload()).toBe(false);
     fireEvent.click(screen.getByRole('link', { name: 'Next' }));
     await waitFor(() => expect(confirm).toHaveBeenCalledTimes(1));
     expect(screen.getByRole('heading', { name: 'me.jpg' })).toBeTruthy();
@@ -260,6 +263,48 @@ describe('final photos', () => {
     expect(screen.getByText('1 photo not checked yet. The crop shown will be used.')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Make 1 photo' })).toBeTruthy();
     expect(screen.queryByLabelText('File format')).toBeNull();
+  });
+});
+
+describe('updates from the server', () => {
+  it('ignores an older reply that arrives after an export', async () => {
+    const batch = batchOf([photoOf()]);
+    const exported = { ...batch, photos: [{ ...batch.photos[0]!, output: { status: 'rendering', format: 'jpeg', bytes: null } as const }] };
+    open(`/batches/${batch.id}`, batch, { [`POST ${batchPath(batch)}/export`]: { data: exported } });
+    const button = await screen.findByRole('button', { name: 'Make 1 photo' });
+    const answer = globalThis.fetch;
+    let release: (() => void) | undefined;
+    vi.stubGlobal('fetch', async (path: string, init: RequestInit) => {
+      if (path === batchPath(batch)) {
+        await new Promise<void>((resolve, reject) => {
+          release = resolve;
+          init.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')));
+        });
+      }
+      return answer(path, init);
+    });
+    // Returning to the tab after a minute loads the batch again.
+    vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 60_000);
+    window.dispatchEvent(new Event('visibilitychange'));
+    await waitFor(() => expect(release).toBeDefined());
+    fireEvent.click(button);
+    await screen.findByText('Making 1 photo…');
+    release!();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(screen.getByText('Making 1 photo…')).toBeTruthy();
+  });
+
+  it('says so when a loaded batch can no longer be refreshed', async () => {
+    let fails = false;
+    const batch = batchOf([photoOf({ status: 'processing' })]);
+    open(`/batches/${batch.id}`, batch, {
+      [`GET ${batchPath(batch)}`]: () =>
+        fails ? { status: 500, code: 'INTERNAL_ERROR', message: 'Something went wrong.' } : { data: batch },
+    });
+    await screen.findByText('Processing…');
+    fails = true;
+    expect((await screen.findByRole('alert', {}, { timeout: 4_500 })).textContent).toContain('Something went wrong.');
+    expect(screen.getByText('Processing…')).toBeTruthy();
   });
 });
 

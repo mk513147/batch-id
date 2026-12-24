@@ -13,6 +13,13 @@
   "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "00000000000000000000000000000000" }],
   // Private bucket: no public access, custom domain or CORS rules. Simulated on disk in development.
   "r2_buckets": [{ "binding": "PHOTOS", "bucket_name": "batch-id-photos" }],
+  // The built web app, on the same address as the API. Its security headers are in apps/web/public/_headers.
+  "assets": {
+    "directory": "../web/dist",
+    "not_found_handling": "single-page-application",
+    // /storage exists only in development, where the image worker reaches the simulated bucket through it.
+    "run_worker_first": ["/api/*", "/storage/*"]
+  },
   // Requests per minute, counted per Cloudflare location.
   "ratelimits": [
     // For each IP address and each email.

@@ -4,6 +4,20 @@ export function formatBytes(bytes: number): string {
   return `${Math.round(amount * 10) / 10} ${unit}`;
 }
 
+export function formatPhotos(count: number): string {
+  return count === 1 ? '1 photo' : `${count} photos`;
+}
+
+export const hoursUntil = (moment: string) => (new Date(moment).getTime() - Date.now()) / 3_600_000;
+
+/** Rounded down, so it never promises more time than there is. */
+export function formatTimeLeft(moment: string): string {
+  const hours = Math.floor(hoursUntil(moment));
+  if (hours < 1) return 'less than 1 hour left';
+  if (hours < 48) return hours === 1 ? '1 hour left' : `${hours} hours left`;
+  return `${Math.floor(hours / 24)} days left`;
+}
+
 export function formatDays(days: number): string {
   return days === 1 ? '1 day' : `${days} days`;
 }

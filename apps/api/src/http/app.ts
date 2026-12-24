@@ -9,6 +9,7 @@ import { createAuthCookies } from '../modules/auth/cookies.ts';
 import { authRoutes } from '../modules/auth/routes.ts';
 import { createAuthenticated, createCurrentSessionReader, createSessionReader } from '../modules/auth/session.ts';
 import { createSupabaseAuth } from '../modules/auth/supabase-auth.ts';
+import { prepareDownload } from '../modules/batches/download.ts';
 import { createUploadReceiver } from '../modules/batches/receive-upload.ts';
 import { batchRoutes, type UploadBody } from '../modules/batches/routes.ts';
 import { healthRoutes } from '../modules/health/routes.ts';
@@ -17,6 +18,7 @@ import { presetRoutes } from '../modules/presets/routes.ts';
 import type { ObjectStorage } from '../storage/object-storage.ts';
 import { errorHandler, notFound, requestContext, requireTrustedOrigin } from './middleware.ts';
 import type { RateLimiter } from './rate-limit.ts';
+import type { SendBody } from './send-body.ts';
 
 export interface AppDependencies {
   env: Omit<Env, 'LOG_LEVEL'>;
@@ -28,11 +30,12 @@ export interface AppDependencies {
   uploadLimiter: RateLimiter;
   storage: ObjectStorage;
   uploadBody: UploadBody;
+  sendBody: SendBody;
 }
 
 /** Builds the app without opening ports or connections, so tests can supply their own dependencies. */
 export function createApp(deps: AppDependencies): Express {
-  const { env, logger, useDatabase, authLimiter, uploadLimiter, storage, uploadBody } = deps;
+  const { env, logger, useDatabase, authLimiter, uploadLimiter, storage, uploadBody, sendBody } = deps;
   const auth = createSupabaseAuth(env.SUPABASE_URL, env.SUPABASE_SECRET_KEY);
   const cookies = createAuthCookies(env.APP_ENV === 'production');
   const verify = createTokenVerifier(env.SUPABASE_URL);
@@ -56,7 +59,7 @@ export function createApp(deps: AppDependencies): Express {
   app.use('/api/plans', planRoutes(useDatabase));
   app.use('/api/account', accountRoutes(authenticated));
   app.use('/api/presets', presetRoutes(authenticated));
-  app.use('/api/batches/:batchId/photos', photoRoutes({ authenticated, requireCurrentSession, useDatabase, storage }));
+  app.use('/api/batches/:batchId/photos', photoRoutes({ authenticated, requireCurrentSession, useDatabase, storage, sendBody }));
   app.use(
     '/api/batches',
     batchRoutes({
@@ -64,6 +67,8 @@ export function createApp(deps: AppDependencies): Express {
       requireCurrentSession,
       limiter: uploadLimiter,
       uploadBody,
+      sendBody,
+      prepareDownload: (userId, batchId) => prepareDownload(useDatabase, storage, userId, batchId),
       receiveUpload: createUploadReceiver({ useDatabase, storage, logger }),
     }),
   );

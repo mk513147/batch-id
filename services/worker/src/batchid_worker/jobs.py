@@ -10,7 +10,7 @@ LEASE = "5 minutes"
 
 
 class LeaseLost(Exception):
-    """Another worker has taken over this job."""
+    """Another worker has taken over this job, or its batch or crop has changed."""
 
 
 @dataclass(frozen=True)
@@ -57,7 +57,15 @@ async def renew_lease(db: Connection, job: Job) -> None:
 
 
 async def finish_job(db: Connection, job: Job, error_code: str | None = None) -> None:
-    """Close the job. Run it in the transaction that records the job's result."""
+    """Close the job. Run it first in the transaction that records the job's result."""
+    # Database functions lock the user before anything else. Doing the same here prevents deadlocks.
+    await db.execute(
+        """
+        SELECT 1 FROM app.users
+        WHERE id = (SELECT user_id FROM app.upload_batches WHERE id = $1) FOR NO KEY UPDATE
+        """,
+        job.batch_id,
+    )
     closed = await db.fetchval(
         """
         UPDATE app.processing_jobs SET status = $3, last_error_code = $4, lease_expires_at = NULL, finished_at = now()

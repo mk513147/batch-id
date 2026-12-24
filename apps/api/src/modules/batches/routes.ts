@@ -10,16 +10,20 @@ import { Router, type Request } from 'express';
 import { z } from 'zod';
 import { AppError } from '../../http/errors.ts';
 import { rateLimited, type RateLimiter } from '../../http/rate-limit.ts';
+import type { SendBody } from '../../http/send-body.ts';
 import { parseInput } from '../../http/validate.ts';
 import type { Authenticated, RequireSession } from '../auth/session.ts';
 import { changeSize, exportBatch } from '../photos/queries.ts';
 import { requireOk } from '../photos/routes.ts';
+import type { prepareDownload } from './download.ts';
 import { displayName } from './file-name.ts';
 import {
   cancelUpload,
   createBatch,
+  deleteBatch,
   getBatch,
   getUpload,
+  listBatches,
   submitBatch,
   type SubmitOutcome,
   type UploadRef,
@@ -34,6 +38,8 @@ interface BatchRouteDependencies {
   requireCurrentSession: RequireSession;
   limiter: RateLimiter;
   uploadBody: UploadBody;
+  sendBody: SendBody;
+  prepareDownload: (userId: string, batchId: string) => ReturnType<typeof prepareDownload>;
   receiveUpload: (ref: UploadRef, file: IncomingFile) => Promise<Upload>;
 }
 
@@ -45,10 +51,11 @@ const SUBMIT_ERRORS: Record<Exclude<SubmitOutcome, 'ok' | 'not_found'>, () => Ap
 };
 
 const batchParams = z.object({ batchId: z.uuid() });
+const historyQuery = z.object({ before: z.uuid().optional() });
 const uploadParams = batchParams.extend({ uploadKey: z.uuid() });
 
 export function batchRoutes(deps: BatchRouteDependencies): Router {
-  const { authenticated, requireCurrentSession, limiter, uploadBody, receiveUpload } = deps;
+  const { authenticated, requireCurrentSession, limiter, uploadBody, sendBody, receiveUpload } = deps;
   const router = Router();
 
   const enforceLimit = async (userId: string) => {
@@ -65,6 +72,11 @@ export function batchRoutes(deps: BatchRouteDependencies): Router {
   );
 
   router.get(
+    '/',
+    authenticated(({ req, db, userId }) => listBatches(db, userId, parseInput(historyQuery, req.query).before)),
+  );
+
+  router.get(
     '/:batchId',
     authenticated(async ({ req, db, userId }) => {
       const { batchId } = parseInput(batchParams, req.params);
@@ -73,6 +85,27 @@ export function batchRoutes(deps: BatchRouteDependencies): Router {
       return batch;
     }),
   );
+
+  router.delete(
+    '/:batchId',
+    authenticated(async ({ req, db, userId }) => {
+      const { batchId } = parseInput(batchParams, req.params);
+      await deleteBatch(db, userId, batchId);
+      const batch = await getBatch(db, userId, batchId);
+      if (!batch) throw batchNotFound();
+      return batch;
+    }),
+  );
+
+  // Like the photos' own files, this does not renew the session.
+  router.get('/:batchId/download', async (req, res) => {
+    const { userId } = await requireCurrentSession(req, res);
+    await enforceLimit(userId);
+    const { batchId } = parseInput(batchParams, req.params);
+    const { size, write } = await deps.prepareDownload(userId, batchId);
+    res.attachment('photos.zip').type('zip');
+    await sendBody(res, size, write);
+  });
 
   router.post(
     '/:batchId/process',

@@ -32,7 +32,9 @@ None. `npm run dev:api` simulates the private bucket, and the `STORAGE_` values 
 
 ## Running everything
 
-Use three terminals: `npm run dev:api`, `npm run dev:web` and `npm run worker:run`. Without the image worker, ZIP files stay at "Opening ZIP file…", photos stay at "Processing…" and abandoned uploads are not cleaned up.
+Use three terminals: `npm run dev:api`, `npm run dev:web` and `npm run worker:run`. Without the image worker, ZIP files stay at "Opening ZIP file…", photos stay at "Processing…", and nothing is deleted.
+
+The service worker exists only in the built app. To try installing or offline use, run `npm run build`, set `WEB_ORIGIN=http://localhost:3001` in `.env`, start the API and open that address.
 
 ## Commands
 
@@ -44,6 +46,8 @@ Use three terminals: `npm run dev:api`, `npm run dev:web` and `npm run worker:ru
 | `npm run build` | Type-check, then bundle the API and web app without deploying |
 | `npm test` | Unit tests |
 | `npm run test:integration` | Tests against `TEST_DATABASE_URL` |
+| `npm run test:e2e` | End-to-end tests of the built application in Chrome or Edge |
+| `node scripts/make-icons.mjs` | Draw the app icons again after changing `icon.svg` |
 | `npm run db:new -- <name>` | Create an SQL migration |
 | `npm run db:migrate` | Apply migrations to `DATABASE_URL` |
 | `npm run db:rollback` | Undo the last migration. This deletes its tables and their data |

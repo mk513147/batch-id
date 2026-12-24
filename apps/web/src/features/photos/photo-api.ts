@@ -19,6 +19,8 @@ const photoPath = (batchId: string, photoId: string) => `${batchPath(batchId)}/p
 export const photoFile = (batchId: string, photoId: string, kind: 'preview' | 'output') =>
   `${photoPath(batchId, photoId)}/${kind}`;
 
+export const batchDownload = (batchId: string) => `${batchPath(batchId)}/download`;
+
 export const presetsQuery = queryOptions({
   queryKey: ['presets'],
   queryFn: ({ signal }) => apiRequest('/api/presets', presetsSchema, { signal }),

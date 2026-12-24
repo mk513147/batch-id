@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Button } from '../../components/Button.tsx';
 import { ErrorNotice } from '../../components/ErrorNotice.tsx';
 import { batchQuery } from '../uploads/upload-api.ts';
+import { useSetBatch } from '../uploads/use-set-batch.ts';
 import { CustomSizeForm } from './CustomSizeForm.tsx';
 import { presetsQuery, removePreset } from './photo-api.ts';
 
@@ -24,9 +25,10 @@ export function SizeForm({ batchId, current, action, submitLabel, note, disabled
   const [chosen, setChosen] = useState(current?.id);
   const preset = presets?.find((option) => option.id === chosen) ?? presets?.[0];
   const { queryKey } = batchQuery(batchId);
+  const setBatch = useSetBatch(batchId);
   const submit = useMutation({
     mutationFn: (presetId: string) => action(batchId, presetId),
-    onSuccess: (batch) => queryClient.setQueryData(queryKey, batch),
+    onSuccess: setBatch,
     // The batch may have changed in another tab, so show its real state.
     onError: () => queryClient.invalidateQueries({ queryKey }),
   });

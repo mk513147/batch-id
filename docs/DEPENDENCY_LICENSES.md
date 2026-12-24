@@ -31,6 +31,8 @@ boto3 brings in botocore, s3transfer and tzdata (Apache-2.0), jmespath and urlli
 | vite, @vitejs/plugin-react | 8.4.6, 6.4.0 | MIT | Web build |
 | tailwindcss, @tailwindcss/vite | 4.3.5 | MIT | Styling |
 | wrangler | 4.177.0 | MIT OR Apache-2.0 | Local Workers runtime and bundling |
+| vite-plugin-pwa, workbox-window | 2.0.0, 7.4.1 | MIT | Web app manifest and service worker, through Workbox. Small parts end up in the web app |
+| playwright-core | 1.66.1 | Apache-2.0 | Driving an installed Chrome or Edge in end-to-end tests. Downloads no browser |
 | node-pg-migrate | 9.0.1 | MIT | Migrations |
 | vitest | 5.1.2 | MIT | Test runner |
 | supertest | 7.3.2 | MIT | API tests |
@@ -70,3 +72,5 @@ Downloaded by `npm run worker:setup` from Google's `litert-community` pages on H
 | MediaPipe Face Mesh V2, from the Face Landmarker bundle | Apache-2.0 | Eyes, chin and head angles |
 
 The bundle's expression model is not kept. Neither model identifies people.
+
+`package.json` makes workbox-build use glob 14.0.9, because the version it asks for has two known vulnerabilities. Remove the override once Workbox has updated.

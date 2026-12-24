@@ -10,12 +10,13 @@ import {
   type Preset,
   type Size,
 } from '@batch-id/contracts';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useBlocker, useNavigate, useParams } from 'react-router';
 import { Button } from '../../components/Button.tsx';
 import { ErrorNotice } from '../../components/ErrorNotice.tsx';
 import { batchQuery } from '../uploads/upload-api.ts';
+import { useSetBatch } from '../uploads/use-set-batch.ts';
 import { CropStage, zoomCrop } from './CropStage.tsx';
 import { alignPhoto, applyToAll, photoFile, resetCrop, saveCrop, skipPhoto, withPhoto } from './photo-api.ts';
 import { TOO_FEW_PIXELS, warnings } from './photo-status.ts';
@@ -41,6 +42,7 @@ export function EditorPage() {
         {neighbour(1, 'Next')}
       </nav>
       <h1 className="text-2xl font-semibold break-all">{photo.name}</h1>
+      {error && <ErrorNotice error={error} />}
       <EditorBody batch={batch} photo={photo} />
     </div>
   );
@@ -55,16 +57,8 @@ function EditorBody({ batch, photo }: { batch: Batch; photo: Photo }) {
 
 /** Puts a changed photo into the loaded batch. */
 function useSavePhoto(batchId: string) {
-  const queryClient = useQueryClient();
-  const { queryKey } = batchQuery(batchId);
-  return useCallback(
-    async (photo: Photo) => {
-      // A poll that started earlier must not overwrite this newer result.
-      await queryClient.cancelQueries({ queryKey });
-      queryClient.setQueryData(queryKey, (batch: Batch | undefined) => batch && withPhoto(batch, photo));
-    },
-    [queryClient, queryKey],
-  );
+  const setBatch = useSetBatch(batchId);
+  return useCallback((photo: Photo) => setBatch((batch) => withPhoto(batch, photo)), [setBatch]);
 }
 
 function SkippedPhoto({ batchId, photo }: { batchId: string; photo: Photo }) {
@@ -103,7 +97,7 @@ interface EditorProps {
 
 function Editor({ batch, photo, size, saved, preset }: EditorProps) {
   const navigate = useNavigate();
-  const queryClient = useQueryClient();
+  const setBatch = useSetBatch(batch.id);
   const savePhoto = useSavePhoto(batch.id);
   const aspect = preset.width / preset.height;
   // What the user asked for. Turning a photo can force a smaller crop; keeping the request lets it grow back.
@@ -114,21 +108,29 @@ function Editor({ batch, photo, size, saved, preset }: EditorProps) {
   const crop = fitCrop(size, aspect, wanted);
   const changed = !isSame(crop, saved);
 
+  const action = useMutation({ mutationFn: (work: () => Promise<void>) => work() });
   const startFrom = (start: Crop) => {
     setWanted(start);
     setQuarter(nearestQuarter(start.angle));
   };
+  const busy = action.isPending;
   const edit = useCallback(
-    (change: (current: Crop) => CropEdit) => setWanted((current) => change(fitCrop(size, aspect, current))),
-    [size, aspect],
+    (change: (current: Crop) => CropEdit) => {
+      // The reply to a save replaces the crop, so changes made meanwhile would be lost.
+      if (!busy) setWanted((current) => change(fitCrop(size, aspect, current)));
+    },
+    [size, aspect, busy],
   );
-  const setAngle = (angle: number) => setWanted((current) => ({ ...current, angle: normalAngle(angle) }));
+  const setAngle = (angle: number) => {
+    // Not through `edit`: a crop that had to shrink must be able to grow back.
+    if (!busy) setWanted((current) => ({ ...current, angle: normalAngle(angle) }));
+  };
   const turnPhoto = (degrees: number) => {
+    if (busy) return;
     setQuarter(quarter - degrees);
     setAngle(crop.angle - degrees);
   };
 
-  const action = useMutation({ mutationFn: (work: () => Promise<void>) => work() });
   const run = (work: () => Promise<void>) => action.mutate(work);
   /** Shows the photo as the server now has it, in place of what was being edited. */
   const accept = async (updated: Photo) => {
@@ -137,7 +139,15 @@ function Editor({ batch, photo, size, saved, preset }: EditorProps) {
   };
   const save = async () => accept(await saveCrop(batch.id, photo.id, crop));
 
-  const blocker = useBlocker(changed && !action.isPending);
+  useEffect(() => {
+    if (!changed) return;
+    // Asks before the page is reloaded or closed.
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [changed]);
+
+  const blocker = useBlocker(changed && !busy);
   useEffect(() => {
     if (blocker.state !== 'blocked') return;
     if (window.confirm('Leave without saving your changes to this photo?')) blocker.proceed();
@@ -156,7 +166,7 @@ function Editor({ batch, photo, size, saved, preset }: EditorProps) {
     if (!window.confirm(question)) return;
     run(async () => {
       if (changed) await save();
-      queryClient.setQueryData(batchQuery(batch.id).queryKey, await applyToAll(batch.id, photo.id));
+      await setBatch(await applyToAll(batch.id, photo.id));
     });
   };
 
@@ -219,11 +229,11 @@ function Editor({ batch, photo, size, saved, preset }: EditorProps) {
       </div>
       <PixelReport size={size} crop={crop} preset={preset} />
       <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
-        <Button disabled={action.isPending} onClick={saveAndContinue}>
+        <Button disabled={busy} onClick={saveAndContinue}>
           {nextToCheck(batch, photo) ? 'Save and check next' : 'Save'}
         </Button>
         <TextButton
-          disabled={action.isPending || (!changed && !photo.edited)}
+          disabled={busy || (!changed && !photo.edited)}
           onClick={() => {
             startFrom(saved);
             if (photo.edited) run(async () => accept(await resetCrop(batch.id, photo.id)));
@@ -232,18 +242,18 @@ function Editor({ batch, photo, size, saved, preset }: EditorProps) {
           Reset to automatic crop
         </TextButton>
         <TextButton
-          disabled={action.isPending}
+          disabled={busy}
           onClick={() => run(async () => savePhoto(await alignPhoto(batch.id, photo.id, crop)))}
         >
           Find the face in this frame
         </TextButton>
         {batch.photos.length > 1 && (
-          <TextButton disabled={action.isPending || !photo.hasFace} onClick={copyToOthers}>
+          <TextButton disabled={busy || !photo.hasFace} onClick={copyToOthers}>
             Apply to all photos
           </TextButton>
         )}
         <TextButton
-          disabled={action.isPending}
+          disabled={busy}
           onClick={() => {
             setWanted(saved);
             run(async () => savePhoto(await skipPhoto(batch.id, photo.id, true)));

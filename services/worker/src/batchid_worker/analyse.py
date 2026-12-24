@@ -6,7 +6,7 @@ from typing import Any
 from uuid import UUID
 
 from .db import Connection
-from .files import keep_file, write_file
+from .files import delete_soon, keep_file, write_file
 from .jobs import Job, finish_job, renew_lease
 from .storage import Storage
 from .vision.analysis import Analysis, analyse_photo
@@ -59,12 +59,17 @@ async def analyse(db: Connection, storage: Storage, job: Job) -> None:
     if not row["has_preview"]:
         preview = await asyncio.to_thread(encode_preview, photo)
         preview_id = await write_file(db, storage, row["user_id"], job.batch_id, "preview", "jpeg", preview)
-    async with db.transaction():
-        await finish_job(db, job)
-        await _save(db, job, analysis)
-        if preview_id:
-            height, width = photo.pixels.shape[:2]
-            await keep_file(db, preview_id, job.image_id, (width, height))
+    try:
+        async with db.transaction():
+            await finish_job(db, job)
+            await _save(db, job, analysis)
+            if preview_id:
+                height, width = photo.pixels.shape[:2]
+                await keep_file(db, preview_id, job.image_id, (width, height))
+    except Exception:
+        if preview_id and not db.is_closed():
+            await delete_soon(db, [preview_id])
+        raise
 
 
 async def _save(db: Connection, job: Job, analysis: Analysis) -> None:

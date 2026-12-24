@@ -1,4 +1,10 @@
 // The parts of the Workers runtime this API uses.
+
+/** Passes bytes through without JavaScript, and fails unless exactly this many arrive. */
+declare class FixedLengthStream extends TransformStream<Uint8Array, Uint8Array> {
+  constructor(size: number);
+}
+
 declare module 'cloudflare:workers' {
   export const env: Record<string, unknown> & {
     HYPERDRIVE: { connectionString: string };

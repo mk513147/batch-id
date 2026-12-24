@@ -21,6 +21,7 @@ Nothing is deployed.
 
 | Part | Choice | Limits that shape the design |
 |---|---|---|
+| Web app | Static files of the same Cloudflare Worker | Same address as the API, so cookies stay first-party and no CORS is needed |
 | API | Cloudflare Workers | Free plan: 10 ms CPU and 128 MB memory per request, 100,000 requests a day, 100 MB request body |
 | Database | Supabase Free, used as plain PostgreSQL | 500 MB, no backups, paused after a week without activity, 2 active projects |
 | Database pooling | Cloudflare Hyperdrive | Free plan: 100,000 queries a day |
@@ -31,7 +32,7 @@ Nothing is deployed.
 Consequences:
 
 - **No CPU-heavy work in the API.** Image decoding, ZIP extraction and password hashing do not fit in 10 ms.
-- **Uploads stream to storage** and are never held in memory. Their bodies bypass Express (`apps/api/src/worker.ts`), because copying them through JavaScript would use too much CPU. ZIP files must stay under 100 MB.
+- **Files stream between the browser and storage** and are never held in memory. Their bodies bypass Express (`apps/api/src/worker.ts`), because copying them through JavaScript would use too much CPU. ZIP files must stay under 100 MB.
 - **ZIP photos are counted by the image worker**, which reserves quota for them before adding any.
 - **One connection per request.** Workers cannot share sockets between requests, so each request opens and closes a client. Uploads release it while the file is arriving.
 - **Hyperdrive query caching must be disabled.** Cached reads would return stale quota and ownership data.
@@ -58,10 +59,13 @@ Consequences:
 | 2026-12-24 | Google's face models in OpenCV, without the MediaPipe package | The package reports usage to Google with no documented way to turn it off |
 | 2026-12-24 | Photos that cannot be decoded are returned to the monthly allowance | The user got nothing for them |
 | 2026-12-24 | The editor sends only a crop; the image worker makes the final photo | The original stays untouched, and the browser never recompresses it |
+| 2026-12-24 | ZIP downloads are streamed uncompressed, using checksums saved when each photo is made | No second copy in storage, and almost no CPU time on Workers |
+| 2026-12-24 | Files bypass Express in both directions | Copying them through JavaScript would exceed the CPU time of Workers |
+| 2026-12-24 | The image worker deletes expired batches, not a Workers cron job | It already deletes files and retries failures, and holds the lock against its own jobs |
+| 2026-12-24 | Workbox through vite-plugin-pwa, caching only the application's own files | Maintained, and photographs must never be cached |
 | 2026-12-24 | The editor is written for this application, without an image-editing library | It moves one image behind a frame. Browser features cover that |
 | 2026-12-24 | Photos are turned with OpenCV, not Pillow | Pillow's rotation made photos slightly darker |
 
-Open: where to host the image worker.
 
 ## Photo analysis
 
@@ -95,3 +99,13 @@ The image worker needs about 900 MB of memory for the largest photo allowed. Typ
 2. On each request the API checks the access token's signature locally, using Supabase's public keys.
 3. An expired access token is renewed with the refresh token. If Supabase rejects it, the session is cleared; during an outage it is kept.
 4. The first authenticated request creates the user's row and default subscription (`app.ensure_user`).
+
+## Before launch
+
+1. **Choose where to run the image worker.** It needs about 1 GB of memory and must always run: without it, nothing is processed or deleted.
+2. **Choose an email (SMTP) provider** for Supabase. Its own sender reaches only project members.
+3. **Create the production resources:** Supabase project, R2 bucket with a lifecycle rule, and Hyperdrive with query caching disabled. Put its ID in `apps/api/wrangler.jsonc`.
+4. **Confirm the limits and prices** of the chosen plans, including CPU time and rate limiting on Workers.
+5. **Set up database backups.** Supabase Free has none.
+6. **Publish a privacy policy**, and decide how users can have their account deleted.
+7. **Test by hand** as listed in [TESTING.md](TESTING.md#check-by-hand-before-release).

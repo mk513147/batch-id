@@ -14,8 +14,28 @@ const env = loadEnv(bindings);
 // eslint-disable-next-line no-console
 const logger = createLogger(env.LOG_LEVEL, { write: (line) => console.log(line.trimEnd()) });
 
-/** The original body of the current upload request. */
-const uploadBodies = new AsyncLocalStorage<ReadableStream | null>();
+/**
+ * Files not accepted within an hour are deleted (`begin_upload`). An upload must end before that, or it
+ * could be stored after its deletion and stay behind.
+ */
+const LONGEST_UPLOAD_MS = 50 * 60 * 1000;
+
+/** The upload's body, which breaks off when it takes too long. Null if its size is not given. */
+function limitTime(request: Request): ReadableStream | null {
+  const size = Number(request.headers.get('content-length'));
+  if (!request.body || !(size > 0)) return null;
+  const { readable, writable } = new FixedLengthStream(size);
+  // A failure also ends `readable`, which makes storing the file fail.
+  request.body.pipeTo(writable, { signal: AbortSignal.timeout(LONGEST_UPLOAD_MS) }).catch(() => undefined);
+  return readable;
+}
+
+/** Bodies of the current request that bypass Express. */
+interface Exchange {
+  upload: ReadableStream | null;
+  reply?: ReadableStream;
+}
+const exchanges = new AsyncLocalStorage<Exchange>();
 
 const app = createApp({
   env,
@@ -24,7 +44,18 @@ const app = createApp({
   authLimiter: bindings.AUTH_LIMITER,
   uploadLimiter: bindings.UPLOAD_LIMITER,
   storage: createR2Storage(bindings.PHOTOS),
-  uploadBody: () => uploadBodies.getStore() ?? undefined,
+  uploadBody: () => exchanges.getStore()?.upload ?? undefined,
+  async sendBody(res, size, write) {
+    if (res.req.method === 'HEAD') return void res.end();
+    const exchange = exchanges.getStore();
+    if (!exchange) throw new Error('no current request');
+    // Also makes a body of the wrong size fail, and sets Content-Length.
+    const { readable, writable } = new FixedLengthStream(size);
+    exchange.reply = readable;
+    // Sends the headers. The body replaces the empty one below.
+    res.end();
+    await write(writable);
+  },
 });
 
 const server = createServer(app);
@@ -33,15 +64,21 @@ const handler = httpServerHandler(server);
 
 export default {
   /**
-   * Upload bodies bypass Express and stream straight into storage. Copying every chunk through
+   * Files bypass Express and stream straight between storage and the browser. Copying every chunk through
    * JavaScript would exceed the CPU time that Workers allows for one request.
    */
-  fetch(request: Request, env: unknown, context: ExecutionContext): Promise<Response> {
-    if (request.headers.get('content-type') !== UPLOAD_CONTENT_TYPE) return handler.fetch(request, env, context);
-    const withoutBody = new Request(request.url, { method: request.method, headers: request.headers });
-    const response = uploadBodies.run(request.body, () => handler.fetch(withoutBody, env, context));
+  async fetch(request: Request, env: unknown, context: ExecutionContext): Promise<Response> {
+    const isUpload = request.headers.get('content-type') === UPLOAD_CONTENT_TYPE;
+    const headersOnly = { method: request.method, headers: request.headers };
+    const exchange: Exchange = { upload: isUpload ? limitTime(request) : null };
+    const forExpress = isUpload ? new Request(request.url, headersOnly) : request;
+    const answer = exchanges.run(exchange, () => handler.fetch(forExpress, env, context));
     // Lets a fully received file be recorded even if the browser is closed at that moment.
-    context.waitUntil(response);
-    return response;
+    if (isUpload) context.waitUntil(answer);
+    const response = await answer;
+    if (!exchange.reply) return response;
+    const headers = new Headers(response.headers);
+    headers.delete('content-length');
+    return new Response(exchange.reply, { status: response.status, headers });
   },
 };

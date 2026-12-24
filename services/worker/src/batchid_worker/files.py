@@ -1,8 +1,10 @@
 """Stores files so that an interrupted job never leaves one behind."""
 
+import zlib
 from uuid import UUID, uuid4
 
 from .db import Connection
+from .jobs import LeaseLost
 from .storage import Storage
 
 # How long a slow job may hold files it has not finished with.
@@ -17,8 +19,10 @@ async def write_file(
     key = f"{_FOLDERS[kind]}/{uuid4()}"
     object_id = await db.fetchval(
         f"""
-        INSERT INTO app.stored_objects (user_id, batch_id, kind, storage_key, byte_size, format, delete_after)
-        VALUES ($1, $2, $3, $4, $5, $6, now() + interval '{TIME_ALLOWED}') RETURNING id
+        INSERT INTO app.stored_objects (user_id, batch_id, kind, storage_key, byte_size, format, crc32, delete_after)
+        SELECT $1, id, $3, $4, $5, $6, $7, now() + interval '{TIME_ALLOWED}' FROM app.upload_batches
+        WHERE id = $2 AND status IN ('open', 'submitted') FOR SHARE
+        RETURNING id
         """,
         user_id,
         batch_id,
@@ -26,7 +30,11 @@ async def write_file(
         key,
         len(content),
         image_format,
+        zlib.crc32(content),
     )
+    # The lock above makes a batch wait for this file before it can be reported as deleted.
+    if object_id is None:
+        raise LeaseLost
     try:
         await storage.write(key, content)
     except Exception:

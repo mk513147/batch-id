@@ -4,6 +4,9 @@ import { photoSchema, presetSchema } from './photos.ts';
 /** Cloudflare's limit for one request on its free plan. ZIP files must fit in it. */
 export const MAX_ARCHIVE_BYTES = 100_000_000;
 
+/** Size limit of a ZIP download. Larger ones would need a newer ZIP format. */
+export const MAX_DOWNLOAD_BYTES = 0xffffffff;
+
 /** Why a file was not accepted. Keep in step with the check on app.uploads.rejection. */
 export const rejectionSchema = z.enum([
   'unsupported_type',
@@ -44,11 +47,19 @@ export const uploadSchema = z.object({
 });
 export type Upload = z.infer<typeof uploadSchema>;
 
-export const batchSchema = z.object({
+const batchFields = {
   id: z.uuid(),
+  /** `deleting`: expired or deleted by the user, but not all files are gone yet. */
   status: z.enum(['open', 'submitted', 'deleting', 'deleted']),
   createdAt: z.iso.datetime({ offset: true }),
   expiresAt: z.iso.datetime({ offset: true }),
+  /** When storage had confirmed the deletion of every file. */
+  deletedAt: z.iso.datetime({ offset: true }).nullable(),
+};
+
+/** Uploads and photos are empty once the batch is being deleted. */
+export const batchSchema = z.object({
+  ...batchFields,
   /** Cancelled uploads are left out. */
   uploads: z.array(uploadSchema),
   photos: z.array(photoSchema),
@@ -56,6 +67,22 @@ export const batchSchema = z.object({
   preset: presetSchema.nullable(),
 });
 export type Batch = z.infer<typeof batchSchema>;
+
+/** One line of the batch history. */
+export const batchSummarySchema = z.object({
+  ...batchFields,
+  presetName: z.string().nullable(),
+  photoCount: z.number().int(),
+  processing: z.number().int(),
+  needsReview: z.number().int(),
+  /** Final photos that can be downloaded. */
+  finished: z.number().int(),
+});
+export type BatchSummary = z.infer<typeof batchSummarySchema>;
+
+/** Newest first. `next` is the ID to pass as `before` to get older batches, or null at the end. */
+export const batchHistorySchema = z.object({ batches: z.array(batchSummarySchema), next: z.uuid().nullable() });
+export type BatchHistory = z.infer<typeof batchHistorySchema>;
 
 export const createBatchInputSchema = z.object({ requestKey: z.uuid() });
 

@@ -1,11 +1,13 @@
-import { hasEnoughPixels, type Batch, type OutputFormat } from '@batch-id/contracts';
-import { useMutation, useQueryClient, useSuspenseQuery } from '@tanstack/react-query';
+import { hasEnoughPixels, MAX_DOWNLOAD_BYTES, type Batch, type OutputFormat } from '@batch-id/contracts';
+import { useMutation, useSuspenseQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Button } from '../../components/Button.tsx';
 import { ErrorNotice } from '../../components/ErrorNotice.tsx';
 import { accountQuery } from '../account/account-api.ts';
-import { batchQuery } from '../uploads/upload-api.ts';
-import { exportBatch } from './photo-api.ts';
+import { formatPhotos as photos } from '../../lib/format.ts';
+import { DownloadLink } from '../batches/DownloadLink.tsx';
+import { useSetBatch } from '../uploads/use-set-batch.ts';
+import { batchDownload, exportBatch } from './photo-api.ts';
 import { isIncluded } from './photo-status.ts';
 
 const FORMAT_TEXT: Record<OutputFormat, string> = {
@@ -13,16 +15,14 @@ const FORMAT_TEXT: Record<OutputFormat, string> = {
   png: 'PNG, no compression loss, larger files',
 };
 
-const photos = (count: number) => (count === 1 ? '1 photo' : `${count} photos`);
-
 export function ExportPanel({ batch }: { batch: Batch }) {
-  const queryClient = useQueryClient();
+  const setBatch = useSetBatch(batch.id);
   const { outputFormats } = useSuspenseQuery(accountQuery).data.plan;
   const [format, setFormat] = useState<OutputFormat>(outputFormats[0] ?? 'jpeg');
   const [enlarge, setEnlarge] = useState(false);
   const start = useMutation({
     mutationFn: () => exportBatch(batch.id, { format, enlarge }),
-    onSuccess: (updated) => queryClient.setQueryData(batchQuery(batch.id).queryKey, updated),
+    onSuccess: setBatch,
   });
 
   const { preset } = batch;
@@ -33,6 +33,10 @@ export function ExportPanel({ batch }: { batch: Batch }) {
   const wanted = enlarge ? included : included.filter((photo) => !small.includes(photo));
   const unchecked = wanted.filter((photo) => photo.status === 'needs_review').length;
   const finished = wanted.filter((photo) => photo.output?.status === 'ready' && photo.output.format === format).length;
+  const ready = batch.photos.filter((photo) => photo.output?.status === 'ready');
+  const downloadable = ready.length;
+  // Leaves room for the names in the ZIP file.
+  const fitsInZip = ready.reduce((sum, photo) => sum + (photo.output?.bytes ?? 0), 0) < MAX_DOWNLOAD_BYTES - 1e6;
   const rendering = batch.photos.filter((photo) => photo.output?.status === 'rendering').length;
 
   return (
@@ -71,11 +75,20 @@ export function ExportPanel({ batch }: { batch: Batch }) {
       {rendering > 0 ? (
         <p role="status">Making {photos(rendering)}…</p>
       ) : wanted.length > 0 && finished === wanted.length ? (
-        <p role="status" className="text-green-800">{photos(finished)} ready to download below.</p>
+        <p role="status" className="text-green-800">{photos(finished)} ready to download.</p>
       ) : (
         <Button disabled={start.isPending || wanted.length === 0} onClick={() => start.mutate()}>
           Make {photos(wanted.length - finished)}
         </Button>
+      )}
+      {downloadable > 1 && rendering === 0 && (
+        <p>
+          {fitsInZip ? (
+            <DownloadLink href={batchDownload(batch.id)}>Download {photos(downloadable)} as a ZIP file</DownloadLink>
+          ) : (
+            'Together, these photos are too large for one ZIP file. Download them one by one below.'
+          )}
+        </p>
       )}
       {start.error && <ErrorNotice error={start.error} />}
     </section>

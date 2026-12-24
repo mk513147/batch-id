@@ -18,7 +18,7 @@ from .storage import S3Storage, Storage
 logger = logging.getLogger(__name__)
 
 POLL_SECONDS = 2
-CLEANUP_SECONDS = 60
+CLEANUP_SECONDS = 10
 RECONNECT_SECONDS = 10
 DATABASE_ERRORS = (OSError, TimeoutError, asyncpg.PostgresError, asyncpg.InterfaceError)
 HANDLERS = {
@@ -42,7 +42,7 @@ async def run_next_job(db: Connection, storage: Storage) -> Job | None:
             raise RuntimeError("too many attempts")
         await handle(db, storage, job)
     except LeaseLost:
-        logger.warning("job %s was taken over", job.id)
+        logger.warning("job %s is no longer needed here", job.id)
         return job
     except Exception as error:
         if db.is_closed():
@@ -53,9 +53,13 @@ async def run_next_job(db: Connection, storage: Storage) -> Job | None:
         if job.attempt < job.max_attempts:
             await retry_job_later(db, job, error_code)
         else:
-            async with db.transaction():
-                await finish_job(db, job, error_code)
-                await abandon(db, job)
+            try:
+                async with db.transaction():
+                    await finish_job(db, job, error_code)
+                    await abandon(db, job)
+            except LeaseLost:
+                logger.warning("job %s is no longer needed here", job.id)
+                return job
     logger.info("job %s %s attempt %s took %.1fs", job.id, job.kind, job.attempt, time.monotonic() - started)
     return job
 

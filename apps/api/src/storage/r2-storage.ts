@@ -6,7 +6,7 @@ export interface R2Bucket {
   get(
     key: string,
     options?: { range?: { offset: number; length: number } },
-  ): Promise<{ body: ReadableStream; size: number; arrayBuffer(): Promise<ArrayBuffer> } | null>;
+  ): Promise<{ body: ReadableStream<Uint8Array>; size: number; arrayBuffer(): Promise<ArrayBuffer> } | null>;
   delete(key: string): Promise<void>;
 }
 

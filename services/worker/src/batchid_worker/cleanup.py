@@ -1,4 +1,4 @@
-"""Deletes files whose time is up and releases what abandoned uploads were holding."""
+"""Closes expired batches, deletes files whose time is up and releases what abandoned uploads were holding."""
 
 import logging
 
@@ -10,17 +10,27 @@ logger = logging.getLogger(__name__)
 
 async def clean_up(db: Connection, storage: Storage) -> int:
     """Return how many files were deleted."""
-    await db.execute(
+    # One transaction for each user's rows below: locking several users at once could block other workers.
+    abandoned = await db.fetch(
         """
-        SELECT app.reject_upload(u.batch_id, u.upload_key, u.object_id, 'timed_out')
+        SELECT u.batch_id, u.upload_key, u.object_id
         FROM app.uploads u JOIN app.stored_objects o ON o.id = u.object_id
         WHERE u.status = 'uploading' AND o.delete_after <= now()
         """
     )
+    for upload in abandoned:
+        await db.execute("SELECT app.reject_upload($1, $2, $3, 'timed_out')", *upload.values())
     await db.execute("SELECT app.release_expired_quota()")
+    expired = await db.fetch(
+        "SELECT id FROM app.upload_batches WHERE status IN ('open', 'submitted') AND expires_at <= now()"
+    )
+    for batch in expired:
+        await db.execute("SELECT app.close_batch($1)", batch["id"])
     deleted = 0
     while (result := await _delete_next(db, storage)) is not None:
         deleted += result
+    if finished := await db.fetchval("SELECT app.finish_deleted_batches()"):
+        logger.info("batches deleted: %s", finished)
     return deleted
 
 

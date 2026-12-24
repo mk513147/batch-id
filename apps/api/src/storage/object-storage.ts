@@ -5,7 +5,7 @@ export interface ObjectStorage {
   /** Reads the first `length` bytes, or fewer if the file is shorter. */
   readStart(key: string, length: number): Promise<Uint8Array>;
   /** Opens a file for sending, or returns null if it is gone. */
-  get(key: string): Promise<{ body: ReadableStream; size: number } | null>;
+  get(key: string): Promise<{ body: ReadableStream<Uint8Array>; size: number } | null>;
   /** Resolves only once storage confirms the file is gone. Deleting a missing file succeeds. */
   delete(key: string): Promise<void>;
 }

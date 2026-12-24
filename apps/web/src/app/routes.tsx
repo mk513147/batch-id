@@ -1,5 +1,6 @@
 import type { RouteObject } from 'react-router';
 import { MessagePage } from '../components/MessagePage.tsx';
+import { AccountPage } from '../features/account/AccountPage.tsx';
 import { DashboardPage } from '../features/account/DashboardPage.tsx';
 import { PlansPage } from '../features/account/PlansPage.tsx';
 import { ConfirmEmailPage } from '../features/auth/ConfirmEmailPage.tsx';
@@ -8,6 +9,7 @@ import { ResetPasswordPage } from '../features/auth/ResetPasswordPage.tsx';
 import { SignInPage } from '../features/auth/SignInPage.tsx';
 import { SignUpPage } from '../features/auth/SignUpPage.tsx';
 import { BatchPage } from '../features/uploads/BatchPage.tsx';
+import { HistoryPage } from '../features/batches/HistoryPage.tsx';
 import { HomePage } from '../features/home/HomePage.tsx';
 import { EditorPage } from '../features/photos/EditorPage.tsx';
 import { AccountLayout } from './AccountLayout.tsx';
@@ -33,6 +35,8 @@ export const routes: RouteObject[] = [
         children: [
           { path: '/dashboard', element: <DashboardPage /> },
           { path: '/plans', element: <PlansPage /> },
+          { path: '/account', element: <AccountPage /> },
+          { path: '/batches', element: <HistoryPage /> },
           { path: '/batches/:batchId', element: <BatchPage /> },
           { path: '/batches/:batchId/photos/:photoId', element: <EditorPage /> },
         ],

@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { crc32 } from 'node:zlib';
 import { batchSchema, photoSchema, presetSchema, presetsSchema, type Batch, type Photo } from '@batch-id/contracts';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { startFakeSupabase } from '../support/fake-supabase.ts';
@@ -60,9 +61,9 @@ async function storeFile(photo: Photo, kind: 'preview' | 'output', content: stri
   const key = `${kind}/${randomUUID()}`;
   storage.files.set(key, Buffer.from(content));
   await sql(
-    `INSERT INTO app.stored_objects (user_id, batch_id, image_id, kind, storage_key, byte_size, format)
-     VALUES ($1, $2, $3, $4, $5, $6, 'jpeg')`,
-    [user.id, batchId, photo.id, kind, key, content.length],
+    `INSERT INTO app.stored_objects (user_id, batch_id, image_id, kind, storage_key, byte_size, format, crc32)
+     VALUES ($1, $2, $3, $4, $5, $6, 'jpeg', $7)`,
+    [user.id, batchId, photo.id, kind, key, content.length, crc32(content)],
   );
   if (kind === 'output') await sql("DELETE FROM app.processing_jobs WHERE image_id = $1 AND kind = 'render'", [photo.id]);
 }

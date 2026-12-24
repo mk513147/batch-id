@@ -1,6 +1,6 @@
 // Runs the API in the local Workers runtime, configured from the root .env file.
 import { spawn } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 
 const root = join(import.meta.dirname, '..');
@@ -15,6 +15,9 @@ if (!process.env.DATABASE_URL) {
   process.exit(1);
 }
 
+// Wrangler refuses to start without this folder. During development, Vite serves the web app instead.
+mkdirSync(join(root, 'apps', 'web', 'dist'), { recursive: true });
+
 const child = spawn(
   process.execPath,
   [
@@ -23,9 +26,10 @@ const child = spawn(
     'dev/worker.ts',
     '--local',
     '--ip=127.0.0.1',
-    '--port=3001',
+    `--port=${process.env.API_PORT ?? 3001}`,
     // A file, because values passed as arguments would be visible in the process list.
     `--env-file=${envFile}`,
+    ...process.argv.slice(2),
   ],
   {
     cwd: join(root, 'apps', 'api'),

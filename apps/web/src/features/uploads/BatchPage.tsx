@@ -4,6 +4,8 @@ import { useParams } from 'react-router';
 import { ErrorNotice } from '../../components/ErrorNotice.tsx';
 import { formatDateTime } from '../../lib/format.ts';
 import { accountQuery } from '../account/account-api.ts';
+import { ClosedBatch } from '../batches/ClosedBatch.tsx';
+import { DeleteBatchButton } from '../batches/DeleteBatchButton.tsx';
 import { ExportPanel } from '../photos/ExportPanel.tsx';
 import { changeSize, processBatch } from '../photos/photo-api.ts';
 import { PhotoGrid } from '../photos/PhotoGrid.tsx';
@@ -18,9 +20,14 @@ import { useUploadQueue } from './use-upload-queue.ts';
 export function BatchPage() {
   const { batchId = '' } = useParams();
   const batch = useQuery(batchQuery(batchId));
-  if (batch.data) return <Workspace key={batchId} batch={batch.data} />;
-  if (batch.error) return <ErrorNotice error={batch.error} />;
-  return <p role="status">Loading…</p>;
+  const closed = batch.data?.status === 'deleting' || batch.data?.status === 'deleted';
+  return (
+    <div className="space-y-4">
+      {batch.error && <ErrorNotice error={batch.error} />}
+      {batch.data && (closed ? <ClosedBatch batch={batch.data} /> : <Workspace key={batchId} batch={batch.data} />)}
+      {batch.isPending && <p role="status">Loading…</p>}
+    </div>
+  );
 }
 
 function countRejected(batch: Batch, items: readonly QueueItem[]): number {
@@ -76,7 +83,7 @@ function Workspace({ batch }: { batch: Batch }) {
       <div>
         <h1 className="text-2xl font-semibold">{open ? 'Upload photos' : 'Your photos'}</h1>
         <p className="mt-1 text-slate-600">
-          {open && <>Up to {plan.maxImagesPerBatch} photos in this batch. </>}It is available until {formatDateTime(batch.expiresAt)}.
+          {open && <>Up to {plan.maxImagesPerBatch} photos in this batch. </>}Deleted automatically {formatDateTime(batch.expiresAt)}.
         </p>
       </div>
       {open && <FilePicker onFiles={addFiles} />}
@@ -121,6 +128,7 @@ function Workspace({ batch }: { batch: Batch }) {
           </details>
         </>
       )}
+      <DeleteBatchButton batchId={batch.id} onStart={() => queue.cancelAll()} />
     </div>
   );
 }

@@ -2,7 +2,7 @@
 
 Web application for batch processing ID and passport photographs: upload, automatic face alignment, manual crop correction, and temporary private storage.
 
-**Status: Stage 5 of 7.** Accounts, plans, quotas, uploads, automatic crops, the crop editor and final photos work. Photos are downloaded one by one, there is no batch history, and expired batches are not deleted yet.
+**Status: all 7 stages of Version 1 are built. Nothing is deployed.** What is left before launch is in [Architecture](docs/ARCHITECTURE.md#before-launch).
 
 ## Quick start
 

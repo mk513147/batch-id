@@ -1,6 +1,7 @@
 import { useSuspenseQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import { formatDate, formatDays } from '../../lib/format.ts';
+import { RecentBatches } from '../batches/RecentBatches.tsx';
 import { NewBatchButton } from '../uploads/NewBatchButton.tsx';
 import { accountQuery } from './account-api.ts';
 
@@ -45,6 +46,7 @@ export function DashboardPage() {
           </Link>
         </section>
       </div>
+      <RecentBatches />
     </>
   );
 }

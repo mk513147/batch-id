@@ -51,15 +51,21 @@ Composite foreign keys such as `(batch_id, user_id)` stop a row from pointing at
 | `realign_photo` | Queues a new search for the face |
 | `change_size` | Queues all photos again for another size |
 | `export_batch` | Checks the plan's formats and queues missing final photos |
+| `close_batch` | Starts deleting a batch: stops its jobs, returns held quota and schedules its files for deletion |
+| `finish_deleted_batches` | Marks a batch as deleted once all its files are gone, and removes its photos from the database |
 | `discard_output` | Schedules deletion of a final photo and cancels its job |
 
-Quota functions lock the user's row first, so parallel uploads by one user take turns and cannot exceed a limit. Repeating an upload with the same key never charges twice. Changing plans does not reset usage.
+Functions that change a user's data lock the user's row first, and so does the image worker before it records a result. Parallel uploads by one user therefore take turns and cannot exceed a limit, and no two operations can block each other forever. Repeating an upload with the same key never charges twice. Changing plans does not reset usage.
 
 ## Crops
 
 `images.crop` holds `centreX`, `centreY`, `width`, `height` and `angle`: a rectangle around a centre, turned clockwise by `angle` degrees. Positions are in pixels of the original after applying its EXIF orientation, so a crop never depends on a preview's size. `auto_crop` keeps the automatic crop, for resetting.
 
 A preset's `eye_line` is the distance from the top to the eyes, and `head_height` the distance from chin to crown, both as fractions of the output height. The shared presets are named by size only. Their face positions are starting values, not any country's rules. A removed preset keeps its row, with `removed_at` set, because batches may still use it.
+
+## After deletion
+
+A deleted batch keeps only its row in `upload_batches`: dates, photo size and `photo_count`. File names, checksums, face positions and crops are removed. Quota records stay, so deleting photos does not give the monthly allowance back.
 
 ## Changing plan limits
 

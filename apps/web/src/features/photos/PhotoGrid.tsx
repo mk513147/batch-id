@@ -1,6 +1,7 @@
 import type { Batch, Photo, Preset } from '@batch-id/contracts';
 import { Link } from 'react-router';
 import { formatBytes } from '../../lib/format.ts';
+import { DownloadLink } from '../batches/DownloadLink.tsx';
 import { photoFile } from './photo-api.ts';
 import { warnings } from './photo-status.ts';
 import { PhotoImage } from './PhotoImage.tsx';
@@ -20,10 +21,10 @@ function FinalPhoto({ batchId, photo }: { batchId: string; photo: Photo }) {
   if (status === 'rendering') return <p className="text-slate-600">Making the final photo…</p>;
   if (status === 'failed') return <p className="text-red-800">The final photo could not be made. Try again.</p>;
   return (
-    <a className="text-blue-700 underline" href={photoFile(batchId, photo.id, 'output')} aria-label={`Download ${photo.name}`} download>
+    <DownloadLink href={photoFile(batchId, photo.id, 'output')} label={`Download ${photo.name}`}>
       Download {format.toUpperCase()}
       {bytes !== null && ` (${formatBytes(bytes)})`}
-    </a>
+    </DownloadLink>
   );
 }
 

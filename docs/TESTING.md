@@ -4,6 +4,7 @@
 |---|---|---|
 | API, contracts and web unit tests | `npm test` | Nothing |
 | Integration tests | `npm run test:integration` | `TEST_DATABASE_URL` |
+| End-to-end tests in a browser | `npm run test:e2e` | `npm run build`, `npm run worker:setup`, `npm run dataset:download`, `TEST_DATABASE_URL`, Chrome or Edge |
 | Image worker | `npm run worker:test` | `npm run worker:setup` |
 | Face detection accuracy | `npm run worker:test:accuracy` | `npm run worker:setup`, `npm run dataset:download` |
 | Image worker with a database | `npm run worker:test:integration` | `npm run worker:setup`, `TEST_DATABASE_URL` |
@@ -14,9 +15,9 @@ Sign-in tests use a stand-in for Supabase (`apps/api/tests/support/fake-supabase
 
 Integration tests fail, rather than skip, when `TEST_DATABASE_URL` is missing, and refuse any database whose name does not end in `_test`.
 
-Run the two database suites one after the other. They share the test database and its job queue.
+Run the three database suites one after the other. They share the test database and its job queue.
 
-Unit tests run in Node.js, not the Workers runtime, and web tests run without layout. After changing `apps/api/src/worker.ts`, API dependencies or the crop editor, also run the application, upload a photo, drag and zoom it, and download the result.
+Unit tests run in Node.js, not the Workers runtime, and web tests run without layout. The end-to-end tests cover both: they run the built web app, the API in the local Workers runtime and the image worker, with only Supabase replaced. Run them after changing `apps/api/src/worker.ts`, API dependencies, the crop editor or the service worker.
 
 ## Face detection accuracy
 
@@ -48,4 +49,20 @@ Known weaknesses:
 - **Crown:** estimated from the eyes and chin, so tall hair or a hat can reach the top edge.
 - **The thresholds were chosen with the same photos** that measure them, so expect somewhat worse results on others. The set has few phone selfies and is not balanced by skin tone or age. Test with your own typical photos before release.
 
-Not present yet: end-to-end browser tests (`tests/e2e`).
+## Security tests
+
+| Threat | Where it is tested |
+|---|---|
+| Opening or changing another user's photos | `editing.test.ts`, `retention.test.ts`, `app.test.ts` (end to end) |
+| Forged sessions and requests from other websites | `auth.test.ts`, `app.test.ts` (API) |
+| Downloads after expiry or deletion | `retention.test.ts` |
+| Broken, oversized or hostile ZIP files, and paths inside them | `test_archive.py`, `test_jobs.py` |
+| Oversized uploads and files pretending to be photos | `uploads.test.ts`, `test_photo.py` |
+| Using more than the quota through parallel uploads | `quota.test.ts`, `uploads.test.ts`, `test_jobs.py` |
+| Interrupted uploads | `uploads.test.ts`, `app.test.ts` (end to end) |
+| Failed deletions and deleting during processing | `test_retention.py` |
+
+## Check by hand before release
+
+- Sign-up, sign-in and password reset with the real Supabase project.
+- Installing the app, uploading and pinch zoom on an Android phone and an iPhone.

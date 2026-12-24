@@ -18,6 +18,10 @@
 - Files are identified by their content, not by name or browser-supplied type. SVG, HEIC, GIF and programs are refused.
 - Storage verifies each photo's checksum while receiving it.
 - Previews and final photos are served only through the API, after checking that the session's user owns them. They have no public address.
+- There are no download links that work without a session. Expired and deleted batches stop being served at once, even before their files are gone.
+- Face positions are removed as soon as a batch expires or is deleted, and file names once its files are gone.
+- The service worker caches only the application's own files. It has no rules for `/api`, and every API response says `no-store`.
+- The web app has a strict Content-Security-Policy: only its own scripts, styles and requests, and no embedding in other sites.
 - Final photos carry no location, camera or other personal metadata from the original.
 - Every batch, photo and upload query includes the session's user ID. Database constraints also stop files from pointing at another user's batch.
 - Plan limits and quota are enforced in the database, so parallel uploads and several ZIP files cannot exceed them.
@@ -32,17 +36,13 @@
 
 Known limits:
 
+- A photo already downloaded, or open in a browser tab, is outside the application's control. Open batch pages reload when the batch expires.
+- Users cannot delete their whole account yet. An administrator has to do it in Supabase and the database.
+
 - After signing out, a copied access token stays valid until it expires, by default within an hour.
 - Uploads are checked by signature and decoded only when the batch is processed, so a broken file is reported then.
 - Pillow 13.0.0 has an open advisory (GHSA-rr9w-vmjp-9cg9) in `ImageMath`, reached through TIFF files. This application uses neither. Update when a fix is released.
 - `STORAGE_SECRET_ACCESS_KEY` should belong to an R2 token limited to this one bucket. Only the image worker needs it.
 - `SUPABASE_SECRET_KEY` has full access to the Supabase project. Keep it in `.env` locally and in Workers secrets in production, never in the web app.
-
-## Planned
-
-| Stage | Control |
-|---|---|
-| 6 | Delete face positions together with the batch |
-| 6 | Deletion of expired batches, whole-batch downloads |
 
 The application detects faces only to position them. It must never identify or match people.

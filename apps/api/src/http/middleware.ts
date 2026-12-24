@@ -66,9 +66,13 @@ export function errorHandler(logger: Logger): ErrorRequestHandler {
   return (err, _req, res, next) => {
     const appError = toAppError(err);
     const requestId = requestIdOf(res);
+    if (res.headersSent) {
+      // Mostly downloads that the user cancelled. The connection breaks off, so nobody mistakes it for a success.
+      logger.warn({ requestId, err: appError.cause ?? appError }, 'response interrupted');
+      if (!res.writableEnded) next(err);
+      return;
+    }
     if (appError.status >= 500) logger.error({ requestId, err: appError.cause ?? appError }, 'request failed');
-    // The response has already started, so let Express close the connection.
-    if (res.headersSent) return next(err);
     const body: ErrorEnvelope = {
       error: { code: appError.code, message: appError.message, requestId, issues: appError.issues },
     };

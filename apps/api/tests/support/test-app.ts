@@ -1,4 +1,6 @@
 import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
+import type { ReadableStream as NodeReadableStream } from 'node:stream/web';
 import { UPLOAD_CONTENT_TYPE } from '@batch-id/contracts';
 import type { Env } from '../../src/config/env.ts';
 import { createLogger } from '../../src/config/logger.ts';
@@ -40,6 +42,11 @@ export function createTestApp(options: TestAppOptions = {}) {
     storage: options.storage ?? createMemoryStorage().storage,
     uploadBody: (req) =>
       req.get('content-type') === UPLOAD_CONTENT_TYPE ? (Readable.toWeb(req) as unknown as ReadableStream) : undefined,
+    async sendBody(res, size, write) {
+      const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>();
+      res.setHeader('Content-Length', size);
+      await Promise.all([write(writable), pipeline(Readable.fromWeb(readable as NodeReadableStream), res)]);
+    },
   });
   return { app, logs: () => lines.join('') };
 }
