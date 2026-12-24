@@ -16,6 +16,7 @@ export const errorCodeSchema = z.enum([
   'PLAN_NOT_AVAILABLE',
   'BATCH_CLOSED',
   'BATCH_NOT_READY',
+  'TOO_MANY_PRESETS',
   'NOT_FOUND',
   'PAYLOAD_TOO_LARGE',
   'SERVICE_UNAVAILABLE',

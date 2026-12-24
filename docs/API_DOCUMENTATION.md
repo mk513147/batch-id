@@ -52,10 +52,14 @@ Requests other than GET, HEAD and OPTIONS must send an `Origin` header equal to 
 | `POST /api/auth/recover` | `{ email }`. Answers `email_sent` even if there is no account |
 | `POST /api/auth/link` | `{ flow, code }` from an emailed link; `flow` is `signup` or `recovery` |
 | `POST /api/auth/password` | `{ password }`. Requires a session |
-| `GET /api/presets` | Photo sizes the user can choose. Requires a session |
+| `GET /api/presets` | Photo sizes the user can choose. All `/api/presets` endpoints require a session |
+| `POST /api/presets` | `{ name, width, height, dpi, eyeLine, headHeight }`, in pixels and fractions of the height. Adds a size only this user can see, up to 20 |
+| `DELETE /api/presets/:id` | Removes one of the user's own sizes. Batches that use it keep it |
 | `POST /api/batches` | `{ requestKey }`, a UUID. Repeating it returns the same batch |
-| `GET /api/batches/:id` | The batch, its uploads and its photos. Poll it while an upload is `extracting` or a photo is `processing` |
+| `GET /api/batches/:id` | The batch, its uploads and its photos. Poll it while an upload is `extracting`, a photo is `processing` or a final photo is `rendering` |
 | `POST /api/batches/:id/process` | `{ presetId }`. Closes the batch to uploads and queues its photos. Repeating it with the same size changes nothing |
+| `PUT /api/batches/:id/size` | `{ presetId }`. Crops all photos again. Replaces edits and removes final photos |
+| `POST /api/batches/:id/export` | `{ format, enlarge }`. Makes the final photos that do not exist yet in this format |
 | `PUT /api/batches/:id/uploads/:key` | Upload one photo or ZIP. See below |
 | `DELETE /api/batches/:id/uploads/:key` | Cancel an unfinished upload. Finished uploads are returned unchanged |
 
@@ -71,9 +75,30 @@ Sessions are HttpOnly cookies. Except for sign-out, `/api/auth` requests are lim
 | `processing` | Waiting for the image worker |
 | `ready` | A crop was found and nothing looks wrong |
 | `needs_review` | A crop exists, but `flags` says what a person should check |
+| `skipped` | Left out of the final photos by the user |
 | `failed` | The file cannot be processed. It no longer counts towards the month |
 
 The flags are `no_face`, `multiple_faces`, `low_confidence`, `blurry`, `low_resolution`, `excessive_tilt`, `turned_away` and `tight_framing`.
+
+`low_resolution` follows the current crop. The other flags describe the original.
+
+## Editing photos
+
+These are below `/api/batches/:id/photos/:photoId`. Except for the files, they return the changed photo.
+
+| Endpoint | Purpose |
+|---|---|
+| `PUT …/crop` | `{ crop: { centreX, centreY, height, angle } }`, in pixels of the original. Marks the photo as checked. The crop is moved or shrunk to stay inside the photo |
+| `DELETE …/crop` | Return to the automatic crop |
+| `POST …/align` | `{ crop }`. Look for the face again, only inside this frame |
+| `PUT …/skipped` | `{ skipped }`. Leave the photo out, or bring it back |
+| `POST …/apply-to-all` | Give all other photos with a face the same head size, position and extra tilt. Returns the batch |
+| `GET …/preview` | Small JPEG for display |
+| `GET …/output` | The final photo, as a download |
+
+Any change to a crop, size or skipped photo removes the final photo, so `output` always matches the crop.
+
+Photos with fewer pixels than the chosen size are exported only with `enlarge: true`.
 
 ## Uploading a file
 
@@ -97,7 +122,7 @@ A processed file returns 200 with its `status`, even if it was refused:
 | `uploading` | Not finished. Retry with the same key, or cancel it |
 
 - **Retries** with the same key are safe: they never charge twice, and the newest attempt replaces older ones.
-- **Expired sessions** are not renewed here. On `UNAUTHENTICATED`, call `GET /api/account`, then retry.
+- **Expired sessions** are not renewed here, nor by the photo files above. On `UNAUTHENTICATED`, call `GET /api/account`, then retry.
 - **ZIP results** list refused files in `rejectedFiles`, up to 200.
 - **Rate limit:** about 300 uploads and new batches a minute for each user.
 - **ZIP size:** at most 100 MB, which is Cloudflare's limit for one request, and never more than the plan allows.

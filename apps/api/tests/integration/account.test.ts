@@ -1,12 +1,11 @@
 import { accountSchema, plansSchema } from '@batch-id/contracts';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createDatabase } from '../../src/db/client.ts';
 import { startFakeSupabase } from '../support/fake-supabase.ts';
 import { createTestApp, WEB_ORIGIN } from '../support/test-app.ts';
-import { testDatabaseUrl } from './test-database.ts';
+import { createTestDatabase } from './test-database.ts';
 
-const useDatabase = createDatabase(testDatabaseUrl());
+const useDatabase = createTestDatabase();
 let supabase: Awaited<ReturnType<typeof startFakeSupabase>>;
 let app: ReturnType<typeof createTestApp>['app'];
 

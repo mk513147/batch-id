@@ -2,6 +2,7 @@
 
 import math
 from dataclasses import dataclass
+from typing import Any, Self
 
 # Smaller tilts are not visible, and turning a photo always costs a little sharpness.
 _MIN_ROTATION = 1.0
@@ -30,6 +31,26 @@ class Crop:
     width: float
     height: float
     angle: float
+
+    @classmethod
+    def from_json(cls, value: dict[str, Any]) -> Self:
+        return cls(value["centreX"], value["centreY"], value["width"], value["height"], value["angle"])
+
+    def to_json(self) -> dict[str, float]:
+        """The format of app.images.crop, shared with packages/contracts/src/crop.ts."""
+        return {
+            "centreX": round(self.centre_x, 2),
+            "centreY": round(self.centre_y, 2),
+            "width": round(self.width, 2),
+            "height": round(self.height, 2),
+            "angle": round(self.angle, 2),
+        }
+
+    def bounds(self) -> tuple[float, float, float, float]:
+        """Left, top, right and bottom of the upright box around the crop."""
+        cos, sin = abs(math.cos(math.radians(self.angle))), abs(math.sin(math.radians(self.angle)))
+        across, down = (self.width * cos + self.height * sin) / 2, (self.width * sin + self.height * cos) / 2
+        return self.centre_x - across, self.centre_y - down, self.centre_x + across, self.centre_y + down
 
 
 def rotation_for(roll: float) -> float:

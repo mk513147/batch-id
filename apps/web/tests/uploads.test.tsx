@@ -1,7 +1,7 @@
 import type { Batch, Photo, Upload } from '@batch-id/contracts';
 import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { account, click, renderAt, stubApi } from './support.tsx';
+import { account, batchOf, click, photoOf, PRESETS, renderAt, stubApi } from './support.tsx';
 
 afterEach(() => {
   cleanup();
@@ -10,14 +10,8 @@ afterEach(() => {
 
 const BATCH = '6f1f7f0e-3c1c-4a55-9a53-111111111111';
 const KEY = '6f1f7f0e-3c1c-4a55-9a53-222222222222';
-const batch = (uploads: Upload[] = []): Batch => ({
-  id: BATCH, status: 'open', createdAt: '2026-12-24T10:00:00Z', expiresAt: '2026-12-25T10:00:00Z', uploads, photos: [],
-});
-const photoResult = (name: string, status: Photo['status'], flags: Photo['flags'] = []): Photo => ({ id: crypto.randomUUID(), name, status, flags });
-const PRESETS = [
-  { id: '00000000-0000-4000-8000-000000000001', name: '35 × 45 mm', width: 413, height: 531, dpi: 300 },
-  { id: '00000000-0000-4000-8000-000000000002', name: '2 × 2 in', width: 600, height: 600, dpi: 300 },
-];
+const batch = (uploads: Upload[] = []): Batch => batchOf([], { id: BATCH, status: 'open', uploads, preset: null });
+const photoResult = (name: string, status: Photo['status'], flags: Photo['flags'] = []) => photoOf({ name, status, flags });
 const upload = (overrides: Partial<Upload>): Upload => ({
   key: KEY, kind: 'photo', name: 'me.jpg', status: 'accepted', rejection: null, acceptedCount: 0, rejectedFiles: [], ...overrides,
 });
@@ -171,7 +165,7 @@ describe('batch page', () => {
 
 describe('processing', () => {
   const process = `/api/batches/${BATCH}/process`;
-  const submitted = (photos: Photo[]): Batch => ({ ...batch([upload({ acceptedCount: photos.length })]), status: 'submitted', photos });
+  const submitted = (photos: Photo[]): Batch => ({ ...batch([upload({ acceptedCount: photos.length })]), status: 'submitted', photos, preset: PRESETS[0]! });
 
   it('processes the photos in the chosen size and shows progress', async () => {
     const { calls } = await openBatch([upload({ acceptedCount: 2 })], {
@@ -202,7 +196,7 @@ describe('processing', () => {
     });
     renderAt(`/batches/${BATCH}`);
     expect(await screen.findByText('1 ready, 1 to check, 1 failed')).toBeTruthy();
-    expect(screen.getByText('Check: More than one face. The largest was used. Blurry')).toBeTruthy();
+    expect(screen.getByText('Check: More than one face. Blurry')).toBeTruthy();
     expect(screen.getByText('This file could not be processed')).toBeTruthy();
   });
 

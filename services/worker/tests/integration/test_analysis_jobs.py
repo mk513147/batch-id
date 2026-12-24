@@ -8,7 +8,9 @@ import pytest
 from PIL import Image
 
 from batchid_worker import analyse
+from batchid_worker.cleanup import clean_up
 from batchid_worker.jobs import claim_job
+from batchid_worker.runner import run_next_job
 from batchid_worker.vision.faces import Face
 from world import World, run_with_world
 
@@ -65,7 +67,8 @@ def test_saves_the_crop_and_only_the_points_an_editor_needs(one_face: None) -> N
         }
         assert (await w.job())["status"] == "succeeded"
         # The original is never changed.
-        assert list(w.storage.files.values()) == [photo]
+        assert [w.storage.files[key] for key in w.storage.files if key.startswith("photo/")] == [photo]
+        assert len([key for key in w.storage.files if key.startswith("preview/")]) == 1
         assert await w.usage() == (1, 0)
 
     run_with_world(scenario)
@@ -150,3 +153,126 @@ def test_logs_contain_no_face_positions(one_face: None, caplog: pytest.LogCaptur
     run_with_world(scenario)
     assert "analyse" in caplog.text
     assert not any(word in caplog.text for word in ("leftEye", "770", "chin", json.dumps([800, 1000])))
+
+
+async def change(w: World, call: str, *values: object) -> Any:
+    return await w.db.fetchval(f"SELECT app.{call}", w.user_id, w.batch_id, *values)
+
+
+async def outputs(w: World) -> list[tuple[str, bytes]]:
+    """Final photos that have not been given up."""
+    rows = await w.db.fetch(
+        """SELECT storage_key, format FROM app.stored_objects
+           WHERE batch_id = $1 AND kind = 'output' AND delete_after IS NULL""",
+        w.batch_id,
+    )
+    return [(row["format"], w.storage.files[row["storage_key"]]) for row in rows]
+
+
+def test_exports_the_current_crop_from_the_original(one_face: None) -> None:
+    async def scenario(w: World) -> None:
+        await submit(w, noise())
+        await w.run()
+        assert await change(w, "export_batch($1, $2, 'png', false)") == "format_not_allowed"
+        assert await change(w, "export_batch($1, $2, 'jpeg', false)") == "ok"
+        assert await change(w, "export_batch($1, $2, 'jpeg', false)") == "ok"
+        await w.run()
+        [(image_format, content)] = await outputs(w)
+        assert (image_format, Image.open(io.BytesIO(content)).size) == ("jpeg", (413, 531))
+        # Exporting again does not repeat finished work.
+        assert await change(w, "export_batch($1, $2, 'jpeg', false)") == "ok"
+        assert await run_next_job(w.db, w.storage) is None
+        assert await w.usage() == (1, 0)
+
+    run_with_world(scenario)
+
+
+def test_changing_the_crop_removes_the_final_photo(one_face: None) -> None:
+    async def scenario(w: World) -> None:
+        await submit(w, noise())
+        await w.run()
+        [image] = await images(w)
+        await change(w, "export_batch($1, $2, 'jpeg', false)")
+        await w.run()
+        crop = {**image["crop"], "angle": 0}
+        await w.db.execute(
+            "SELECT app.save_crops($1, $2, $3, true)", w.user_id, w.batch_id, [{"id": str(image["id"]), "crop": crop}]
+        )
+        assert await outputs(w) == []
+        await clean_up(w.db, w.storage)
+        assert not [key for key in w.storage.files if key.startswith("output/")]
+        assert await change(w, "reset_crop($1, $2, $3)", image["id"]) == "ok"
+        assert (await images(w))[0]["crop"] == image["crop"]
+
+    run_with_world(scenario)
+
+
+def test_a_crop_changed_during_rendering_never_saves_the_old_result(one_face: None) -> None:
+    async def scenario(w: World) -> None:
+        await submit(w, noise())
+        await w.run()
+        [image] = await images(w)
+        await change(w, "export_batch($1, $2, 'jpeg', false)")
+
+        async def edit_meanwhile() -> None:
+            await change(w, "reset_crop($1, $2, $3)", image["id"])
+
+        w.storage.before_write = edit_meanwhile
+        await w.run()
+        assert await outputs(w) == []
+        await clean_up(w.db, w.storage)
+        assert not [key for key in w.storage.files if key.startswith("output/")]
+
+    run_with_world(scenario)
+
+
+def test_too_few_pixels_are_never_enlarged_without_permission(one_face: None) -> None:
+    async def scenario(w: World) -> None:
+        await submit(w, noise())
+        await w.run()
+        await w.db.execute("""UPDATE app.images SET crop = crop || '{"width": 80, "height": 103}'""")
+        assert await change(w, "export_batch($1, $2, 'jpeg', false)") == "empty"
+        assert await change(w, "export_batch($1, $2, 'jpeg', true)") == "ok"
+        await w.run()
+        assert len(await outputs(w)) == 1
+
+    run_with_world(scenario)
+
+
+def test_another_size_recalculates_crops_but_keeps_skipped_photos_out(one_face: None) -> None:
+    async def scenario(w: World) -> None:
+        await submit(w, noise(), noise(2))
+        await w.run()
+        await w.run()
+        first, second = await images(w)
+        assert await change(w, "skip_photo($1, $2, $3, true)", second["id"]) == "ok"
+        square = UUID("00000000-0000-4000-8000-000000000002")
+        assert await change(w, "change_size($1, $2, $3)", square) == "ok"
+        assert await change(w, "export_batch($1, $2, 'jpeg', false)") == "busy"
+        await w.run()
+        await w.run()
+        results = await images(w)
+        assert {image["id"]: image["status"] for image in results} == {first["id"]: "ready", second["id"]: "skipped"}
+        assert all(image["crop"]["width"] == image["crop"]["height"] for image in results)
+        # Previews do not depend on the size, so each photo still has one.
+        assert len([key for key in w.storage.files if key.startswith("preview/")]) == 2
+
+    run_with_world(scenario)
+
+
+def test_a_failed_second_alignment_keeps_the_photo(one_face: None) -> None:
+    async def scenario(w: World) -> None:
+        await submit(w, noise())
+        await w.run()
+        [image] = await images(w)
+        assert await change(w, "realign_photo($1, $2, $3, $4)", image["id"], image["crop"]) == "ok"
+        assert await change(w, "realign_photo($1, $2, $3, $4)", image["id"], image["crop"]) == "busy"
+        w.storage.fail = {"read"}
+        for _ in range(3):
+            await w.make_due()
+            await w.run()
+        [after] = await images(w)
+        assert (after["status"], after["crop"]) == ("needs_review", image["crop"])
+        assert await w.usage() == (1, 0)
+
+    run_with_world(scenario)

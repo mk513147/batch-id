@@ -4,15 +4,13 @@ import asyncio
 import hashlib
 from dataclasses import dataclass
 from typing import Any
-from uuid import UUID, uuid4
+from uuid import UUID
 
 from .archive import MAX_REPORTED_FILES, ArchiveRejected, Candidate, FileRejected, PhotoArchive
 from .db import Connection
+from .files import TIME_ALLOWED, delete_soon, write_file
 from .jobs import Job, finish_job, renew_lease
 from .storage import Storage
-
-# How long a slow extraction may hold quota and unfinished files.
-TIME_ALLOWED = "6 hours"
 
 
 @dataclass(frozen=True)
@@ -54,14 +52,6 @@ async def _reject(db: Connection, upload: _Upload, reason: str) -> None:
         reason,
     )
     await delete_soon(db, [upload.object_id])
-
-
-async def delete_soon(db: Connection, object_ids: list[UUID]) -> None:
-    """Hand files to cleanup, except any that have since been linked to a photo."""
-    await db.execute(
-        "UPDATE app.stored_objects SET delete_after = now() WHERE id = ANY($1) AND delete_after IS NOT NULL",
-        object_ids,
-    )
 
 
 async def abandon_archive(db: Connection, job: Job) -> None:
@@ -121,7 +111,10 @@ async def _extract(db: Connection, storage: Storage, job: Job, upload: _Upload, 
     for candidate, digest in accepted:
         await renew_lease(db, job)
         content = await asyncio.to_thread(archive.read, candidate)
-        object_id = await _store(db, storage, upload, candidate, content, stored)
+        object_id = await write_file(
+            db, storage, upload.user_id, upload.batch_id, "original", candidate.format, content
+        )
+        stored.append(object_id)
         photos.append(
             {"objectId": str(object_id), "name": candidate.name, "format": candidate.format, "sha256": digest.hex()}
         )
@@ -153,23 +146,3 @@ async def _reserve_quota(db: Connection, upload: _Upload, count: int) -> None:
     # in_progress: an earlier attempt at this job already reserved the same photos.
     if row["outcome"] not in ("ok", "in_progress"):
         raise ArchiveRejected(row["outcome"])
-
-
-async def _store(
-    db: Connection, storage: Storage, upload: _Upload, candidate: Candidate, photo: bytes, stored: list[UUID]
-) -> UUID:
-    key = f"photo/{uuid4()}"
-    object_id = await db.fetchval(
-        f"""
-        INSERT INTO app.stored_objects (user_id, batch_id, kind, storage_key, byte_size, format, delete_after)
-        VALUES ($1, $2, 'original', $3, $4, $5, now() + interval '{TIME_ALLOWED}') RETURNING id
-        """,
-        upload.user_id,
-        upload.batch_id,
-        key,
-        len(photo),
-        candidate.format,
-    )
-    stored.append(object_id)
-    await storage.write(key, photo)
-    return object_id

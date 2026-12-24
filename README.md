@@ -2,7 +2,7 @@
 
 Web application for batch processing ID and passport photographs: upload, automatic face alignment, manual crop correction, and temporary private storage.
 
-**Status: Stage 4 of 7.** Accounts, plans, quotas, uploads, and automatic face detection with crop proposals work. Crops cannot be seen, edited or downloaded yet, and expired batches are not deleted yet.
+**Status: Stage 5 of 7.** Accounts, plans, quotas, uploads, automatic crops, the crop editor and final photos work. Photos are downloaded one by one, there is no batch history, and expired batches are not deleted yet.
 
 ## Quick start
 
@@ -15,7 +15,7 @@ copy .env.example .env      # then fill in the values
 npm run db:migrate
 npm run dev:api             # terminal 1
 npm run dev:web             # terminal 2, http://localhost:5173
-npm run worker:run          # terminal 3, opens ZIP files, analyses photos, cleans up
+npm run worker:run          # terminal 3, opens ZIP files, crops photos, cleans up
 ```
 
 ## Documentation

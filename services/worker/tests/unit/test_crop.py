@@ -1,8 +1,10 @@
+import json
 import math
+from pathlib import Path
 
 import pytest
 
-from batchid_worker.vision.crop import Preset, crop_around_head, largest_crop, rotation_for
+from batchid_worker.vision.crop import Preset, _fit, crop_around_head, largest_crop, rotation_for
 
 PRESET = Preset(width=400, height=500, eye_line=0.4, head_height=0.5)
 PHOTO = (2000, 2000)
@@ -47,3 +49,15 @@ def test_uses_as_much_as_possible_without_a_face() -> None:
 
 def test_ignores_tilts_too_small_to_see() -> None:
     assert [rotation_for(roll) for roll in (0.9, -0.9, 5.0, -90.0)] == [0, 0, 5, -90]
+
+
+def test_follows_the_same_rules_as_the_editor() -> None:
+    """The browser and API use fitCrop in packages/contracts, which is tested with the same cases."""
+    cases = json.loads((Path(__file__).parents[4] / "tests/fixtures/crop-cases.json").read_text(encoding="utf-8"))
+    assert len(cases) == 30
+    for case in cases:
+        photo, output, crop = case["photo"], case["output"], case["crop"]
+        preset = Preset(output["width"], output["height"], 0.4, 0.5)
+        centre = (crop["centreX"], crop["centreY"])
+        fitted = _fit((photo["width"], photo["height"]), preset, centre, crop["height"], crop["angle"])
+        assert fitted.to_json() == pytest.approx(case["expected"], abs=0.006)

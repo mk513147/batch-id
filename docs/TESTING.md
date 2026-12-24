@@ -16,7 +16,7 @@ Integration tests fail, rather than skip, when `TEST_DATABASE_URL` is missing, a
 
 Run the two database suites one after the other. They share the test database and its job queue.
 
-Unit tests run in Node.js, not the Workers runtime. After changing `apps/api/src/worker.ts` or API dependencies, also run `npm run dev:api` and upload a photo: streaming into storage is only exercised there.
+Unit tests run in Node.js, not the Workers runtime, and web tests run without layout. After changing `apps/api/src/worker.ts`, API dependencies or the crop editor, also run the application, upload a photo, drag and zoom it, and download the result.
 
 ## Face detection accuracy
 
@@ -37,6 +37,7 @@ Measured on 2026-12-24 with the 120 photos in [DATASET_LICENSES.md](DATASET_LICE
 | Darkened to a quarter, or overexposed | 12 of 12 found |
 | Time per photo | Median 150 to 180 ms on a 2-core PC, without download time |
 | Peak memory at 65 megapixels | JPEG 80 to 260 MB, PNG 360 MB, transparent PNG 620 MB |
+| Peak memory of a final photo at 65 megapixels | JPEG 480 to 670 MB, transparent PNG 880 MB, in at most 3.5 s |
 
 Eye errors exclude photos already flagged for review as uncertain, turned or tilted. Including them, 90% are below 15.2%. The human boxes are themselves only approximate. Memory was measured by hand, not by the tests.
 

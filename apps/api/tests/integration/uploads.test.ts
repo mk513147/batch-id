@@ -2,13 +2,12 @@ import { createHash, randomUUID } from 'node:crypto';
 import { batchSchema, uploadSchema, UPLOAD_CONTENT_TYPE, type Upload } from '@batch-id/contracts';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { createDatabase } from '../../src/db/client.ts';
 import { startFakeSupabase } from '../support/fake-supabase.ts';
 import { createMemoryStorage } from '../support/memory-storage.ts';
 import { createTestApp, WEB_ORIGIN } from '../support/test-app.ts';
-import { testDatabaseUrl } from './test-database.ts';
+import { createTestDatabase } from './test-database.ts';
 
-const useDatabase = createDatabase(testDatabaseUrl());
+const useDatabase = createTestDatabase();
 const sql = async (text: string, values: unknown[] = []) => (await useDatabase((db) => db.query(text, values))).rows;
 
 let supabase: Awaited<ReturnType<typeof startFakeSupabase>>;

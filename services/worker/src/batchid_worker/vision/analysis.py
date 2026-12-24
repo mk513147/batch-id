@@ -1,14 +1,14 @@
 """Analyses one photo: finds the face, proposes a crop and lists what a person should check."""
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import cv2
 import numpy as np
 
 from .crop import Crop, Preset, crop_around_head, largest_crop, rotation_for
 from .faces import Face, FaceFinder
-from .photo import Photo, Pixels, load_photo
+from .photo import Photo, Pixels
 
 # Thresholds were chosen with the test photos. See docs/TESTING.md.
 MIN_CONFIDENCE = 0.6
@@ -33,16 +33,15 @@ class Analysis:
     face: Face | None
 
 
-def analyse_photo(content: bytes, preset: Preset, finder: FaceFinder) -> Analysis:
-    """Raises PhotoRejected if the file cannot be decoded."""
-    photo = load_photo(content)
+def analyse_photo(photo: Photo, preset: Preset, finder: FaceFinder, area: Crop | None = None) -> Analysis:
+    """Given an area, chosen by the user, look only there and use the face nearest to its centre."""
     size = (photo.width, photo.height)
-    faces = finder.find(photo.pixels)
+    faces = _faces_in(photo, area, finder)[:1] if area else finder.find(photo.pixels)
     flags = []
     face = None
     if not faces:
         flags.append("no_face")
-        crop = largest_crop(size, preset)
+        crop = area or largest_crop(size, preset)
     else:
         if len(faces) > 1:
             flags.append("multiple_faces")
@@ -63,24 +62,41 @@ def analyse_photo(content: bytes, preset: Preset, finder: FaceFinder) -> Analysi
         crop, has_room = crop_around_head(size, preset, eyes, head_height, angle)
         if not has_room:
             flags.append("tight_framing")
-    if crop.height < preset.height:
+    if round(crop.height) < preset.height:
         flags.append("low_resolution")
     return Analysis(*size, crop, flags, len(faces), face)
+
+
+def _faces_in(photo: Photo, area: Crop, finder: FaceFinder) -> list[Face]:
+    height, width = photo.pixels.shape[:2]
+    left, top, right, bottom = (side / photo.scale for side in area.bounds())
+    left, top = max(0, math.floor(left)), max(0, math.floor(top))
+    part = photo.pixels[top : min(height, math.ceil(bottom)), left : min(width, math.ceil(right))]
+
+    def in_photo(face: Face) -> Face:
+        return replace(
+            face,
+            left_eye=(face.left_eye[0] + left, face.left_eye[1] + top),
+            right_eye=(face.right_eye[0] + left, face.right_eye[1] + top),
+            chin=(face.chin[0] + left, face.chin[1] + top),
+            box=(face.box[0] + left, face.box[1] + top, face.box[2] + left, face.box[3] + top),
+        )
+
+    centre = (area.centre_x / photo.scale, area.centre_y / photo.scale)
+    faces = [in_photo(face) for face in finder.find(np.ascontiguousarray(part))]
+    return sorted(faces, key=lambda f: math.dist(centre, ((f.box[0] + f.box[2]) / 2, (f.box[1] + f.box[3]) / 2)))
 
 
 def _in_original(photo: Photo, face: Face) -> Face:
     def scaled(values: tuple[float, ...]) -> tuple[float, ...]:
         return tuple(value * photo.scale for value in values)
 
-    return Face(
+    return replace(
+        face,
         left_eye=scaled(face.left_eye),
         right_eye=scaled(face.right_eye),
         chin=scaled(face.chin),
         box=scaled(face.box),
-        roll=face.roll,
-        yaw=face.yaw,
-        pitch=face.pitch,
-        confidence=face.confidence,
     )
 
 

@@ -1,12 +1,13 @@
-import { batchSchema, presetsSchema, uploadSchema, type Batch } from '@batch-id/contracts';
+import { batchSchema, uploadSchema, type Batch } from '@batch-id/contracts';
 import { queryOptions } from '@tanstack/react-query';
 import { apiRequest } from '../../lib/api-client.ts';
 
 const POLL_MS = 3_000;
 
-/** True while the image worker is opening a ZIP file or analysing photos. */
+/** True while the image worker has something to do for this batch. */
 const workerIsBusy = (batch: Batch) =>
-  batch.uploads.some((upload) => upload.status === 'extracting') || batch.photos.some((photo) => photo.status === 'processing');
+  batch.uploads.some((upload) => upload.status === 'extracting') ||
+  batch.photos.some((photo) => photo.status === 'processing' || photo.output?.status === 'rendering');
 
 export const createBatch = (requestKey: string) =>
   apiRequest('/api/batches', batchSchema, { method: 'POST', body: { requestKey } });
@@ -17,14 +18,6 @@ export const batchQuery = (batchId: string) =>
     queryFn: ({ signal }) => apiRequest(`/api/batches/${encodeURIComponent(batchId)}`, batchSchema, { signal }),
     refetchInterval: (query) => (query.state.data && workerIsBusy(query.state.data) ? POLL_MS : false),
   });
-
-export const presetsQuery = queryOptions({
-  queryKey: ['presets'],
-  queryFn: ({ signal }) => apiRequest('/api/presets', presetsSchema, { signal }),
-});
-
-export const processBatch = (batchId: string, presetId: string) =>
-  apiRequest(`/api/batches/${encodeURIComponent(batchId)}/process`, batchSchema, { method: 'POST', body: { presetId } });
 
 export const uploadPath = (batchId: string, key: string) => `/api/batches/${encodeURIComponent(batchId)}/uploads/${key}`;
 

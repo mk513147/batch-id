@@ -55,9 +55,11 @@ Consequences:
 | 2026-12-24 | R2 simulated by Wrangler in development, not a folder on disk | The API and worker run the same storage code as in production |
 | 2026-12-24 | One request per photo, with a client-chosen key | Each photo has its own progress, retry and result |
 | 2026-12-24 | A ZIP with more new photos than the limit is refused whole | Adding only some of them would be a silent choice about which photos to drop |
-
 | 2026-12-24 | Google's face models in OpenCV, without the MediaPipe package | The package reports usage to Google with no documented way to turn it off |
 | 2026-12-24 | Photos that cannot be decoded are returned to the monthly allowance | The user got nothing for them |
+| 2026-12-24 | The editor sends only a crop; the image worker makes the final photo | The original stays untouched, and the browser never recompresses it |
+| 2026-12-24 | The editor is written for this application, without an image-editing library | It moves one image behind a frame. Browser features cover that |
+| 2026-12-24 | Photos are turned with OpenCV, not Pillow | Pillow's rotation made photos slightly darker |
 
 Open: where to host the image worker.
 
@@ -70,10 +72,22 @@ The image worker runs one job per photo:
 3. **Place points** on each face with the landmark model, twice: the first pass straightens the view for the second.
 4. **Calculate the crop** from the eyes, chin and preset. The crown is estimated, because hair and hats hide it. The crop is moved or shrunk to stay inside the photo.
 5. **Flag** anything a person should check.
+6. **Store a preview** of up to 1280 pixels, for display only.
 
 Rotation corrects the eye line only above 1 degree, and never when confidence is low. Photos are not enlarged: a crop with fewer pixels than the output is flagged.
 
-The image worker needs about 700 MB of memory for the largest photo allowed. Typical phone photos need far less.
+## Final photos
+
+1. **Cut** the area around the crop out of the original at full resolution, and turn it the right way up.
+2. **Convert** 16-bit, CMYK and grey photos to 8-bit RGB. An RGB colour profile is kept.
+3. **Straighten and resize** with Lanczos filters, to exactly the requested size.
+4. **Encode once**, as JPEG (quality 95, full colour resolution) or PNG, with the DPI value.
+
+Other metadata, such as location and camera, is left out of final photos. A photo is enlarged only if the user asked for it.
+
+The crop rules exist twice: in the browser and API (`packages/contracts/src/crop.ts`) and in the image worker (`vision/crop.py`). Both are tested with `tests/fixtures/crop-cases.json`.
+
+The image worker needs about 900 MB of memory for the largest photo allowed. Typical phone photos need far less.
 
 ## Sign-in
 

@@ -13,6 +13,7 @@ from PIL import Image, ImageEnhance, ImageFilter
 from batchid_worker.vision.analysis import Analysis, analyse_photo
 from batchid_worker.vision.crop import Crop, Preset
 from batchid_worker.vision.faces import FaceFinder
+from batchid_worker.vision.photo import load_photo
 from dataset import SamplePhoto, load_dataset
 
 PRESET = Preset(width=413, height=531, eye_line=0.46, head_height=0.74)
@@ -20,7 +21,7 @@ FINDER = FaceFinder()
 
 
 def analyse(content: bytes) -> Analysis:
-    return analyse_photo(content, PRESET, FINDER)
+    return analyse_photo(load_photo(content), PRESET, FINDER)
 
 
 @cache

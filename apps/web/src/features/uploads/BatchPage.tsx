@@ -4,10 +4,12 @@ import { useParams } from 'react-router';
 import { ErrorNotice } from '../../components/ErrorNotice.tsx';
 import { formatDateTime } from '../../lib/format.ts';
 import { accountQuery } from '../account/account-api.ts';
+import { ExportPanel } from '../photos/ExportPanel.tsx';
+import { changeSize, processBatch } from '../photos/photo-api.ts';
+import { PhotoGrid } from '../photos/PhotoGrid.tsx';
+import { SizeForm } from '../photos/SizeForm.tsx';
 import { checkFile, kindOf } from './check-file.ts';
 import { FilePicker } from './FilePicker.tsx';
-import { PhotoList } from './PhotoList.tsx';
-import { ProcessForm } from './ProcessForm.tsx';
 import { batchQuery, cancelUpload } from './upload-api.ts';
 import type { QueueItem } from './upload-queue.ts';
 import { UploadList } from './UploadList.tsx';
@@ -85,11 +87,34 @@ function Workspace({ batch }: { batch: Batch }) {
       {open ? (
         <>
           {files}
-          {accepted > 0 && <ProcessForm batchId={batch.id} ready={settled} />}
+          {accepted > 0 && (
+            <SizeForm
+              batchId={batch.id}
+              action={processBatch}
+              submitLabel="Process photos"
+              note={settled ? 'You cannot add more photos to this batch afterwards.' : 'Wait until all files have been added.'}
+              disabled={!settled}
+            />
+          )}
         </>
       ) : (
         <>
-          <PhotoList photos={batch.photos} />
+          <ExportPanel batch={batch} />
+          <PhotoGrid batch={batch} />
+          <details>
+            <summary className="cursor-pointer">Change the photo size: {batch.preset?.name}</summary>
+            <div className="mt-2">
+              <SizeForm
+                key={batch.preset?.id}
+                batchId={batch.id}
+                current={batch.preset}
+                action={changeSize}
+                submitLabel="Change size"
+                note="Crops all photos again. This replaces your changes and removes final photos."
+                disabled={batch.photos.some((photo) => photo.status === 'processing')}
+              />
+            </div>
+          </details>
           <details>
             <summary className="cursor-pointer">Uploaded files</summary>
             <div className="mt-2">{files}</div>

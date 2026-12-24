@@ -1,0 +1,91 @@
+import type { Batch, Preset } from '@batch-id/contracts';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
+import { Button } from '../../components/Button.tsx';
+import { ErrorNotice } from '../../components/ErrorNotice.tsx';
+import { batchQuery } from '../uploads/upload-api.ts';
+import { CustomSizeForm } from './CustomSizeForm.tsx';
+import { presetsQuery, removePreset } from './photo-api.ts';
+
+interface SizeFormProps {
+  batchId: string;
+  current?: Preset | null;
+  action: (batchId: string, presetId: string) => Promise<Batch>;
+  submitLabel: string;
+  /** Explains the consequences of submitting. */
+  note: string;
+  disabled?: boolean;
+}
+
+/** Chooses the photo size of a whole batch. */
+export function SizeForm({ batchId, current, action, submitLabel, note, disabled = false }: SizeFormProps) {
+  const queryClient = useQueryClient();
+  const { data: presets, error } = useQuery(presetsQuery);
+  const [chosen, setChosen] = useState(current?.id);
+  const preset = presets?.find((option) => option.id === chosen) ?? presets?.[0];
+  const { queryKey } = batchQuery(batchId);
+  const submit = useMutation({
+    mutationFn: (presetId: string) => action(batchId, presetId),
+    onSuccess: (batch) => queryClient.setQueryData(queryKey, batch),
+    // The batch may have changed in another tab, so show its real state.
+    onError: () => queryClient.invalidateQueries({ queryKey }),
+  });
+  const remove = useMutation({
+    mutationFn: removePreset,
+    onSuccess: (left) => queryClient.setQueryData(presetsQuery.queryKey, left),
+  });
+
+  if (error) return <ErrorNotice error={error} />;
+  if (!presets || !preset) return <p role="status">Loading photo sizes…</p>;
+  return (
+    <div className="space-y-4 rounded-lg border border-slate-300 p-4">
+      <form
+        className="space-y-4"
+        onSubmit={(event) => {
+          event.preventDefault();
+          submit.mutate(preset.id);
+        }}
+      >
+        <div>
+          <label htmlFor="photo-size" className="block font-medium">
+            Photo size
+          </label>
+          <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-2">
+            <select
+              id="photo-size"
+              className="max-w-full rounded-md border border-slate-400 bg-white px-3 py-2"
+              value={preset.id}
+              onChange={(event) => setChosen(event.target.value)}
+            >
+              {presets.map((option) => (
+                <option key={option.id} value={option.id}>
+                  {option.name} ({option.width} × {option.height} pixels)
+                </option>
+              ))}
+            </select>
+            {preset.own && (
+              <button type="button" className="text-blue-700 underline" disabled={remove.isPending} onClick={() => remove.mutate(preset.id)}>
+                Remove this size
+              </button>
+            )}
+          </div>
+          <p className="mt-1 text-slate-600">Check the size and rules with whoever asked for the photos.</p>
+        </div>
+        <Button type="submit" disabled={disabled || submit.isPending || preset.id === current?.id}>
+          {submitLabel}
+        </Button>
+        <p className="text-slate-600">{note}</p>
+        {(submit.error ?? remove.error) && <ErrorNotice error={submit.error ?? remove.error} />}
+      </form>
+      <details>
+        <summary className="cursor-pointer">Add your own size</summary>
+        <CustomSizeForm
+          onCreated={(created) => {
+            queryClient.setQueryData(presetsQuery.queryKey, (known) => [...(known ?? []), created]);
+            setChosen(created.id);
+          }}
+        />
+      </details>
+    </div>
+  );
+}

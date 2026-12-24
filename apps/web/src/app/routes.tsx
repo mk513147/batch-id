@@ -9,6 +9,7 @@ import { SignInPage } from '../features/auth/SignInPage.tsx';
 import { SignUpPage } from '../features/auth/SignUpPage.tsx';
 import { BatchPage } from '../features/uploads/BatchPage.tsx';
 import { HomePage } from '../features/home/HomePage.tsx';
+import { EditorPage } from '../features/photos/EditorPage.tsx';
 import { AccountLayout } from './AccountLayout.tsx';
 import { AuthLayout } from './AuthLayout.tsx';
 
@@ -33,6 +34,7 @@ export const routes: RouteObject[] = [
           { path: '/dashboard', element: <DashboardPage /> },
           { path: '/plans', element: <PlansPage /> },
           { path: '/batches/:batchId', element: <BatchPage /> },
+          { path: '/batches/:batchId/photos/:photoId', element: <EditorPage /> },
         ],
       },
       { path: '*', element: <MessagePage title="Page not found" message="Check the address and try again." /> },

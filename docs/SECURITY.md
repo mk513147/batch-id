@@ -17,7 +17,9 @@
 - Photos go to a private bucket under random names. Storage names are never sent to clients or logged by the application.
 - Files are identified by their content, not by name or browser-supplied type. SVG, HEIC, GIF and programs are refused.
 - Storage verifies each photo's checksum while receiving it.
-- Every batch and upload query includes the session's user ID. Database constraints also stop files from pointing at another user's batch.
+- Previews and final photos are served only through the API, after checking that the session's user owns them. They have no public address.
+- Final photos carry no location, camera or other personal metadata from the original.
+- Every batch, photo and upload query includes the session's user ID. Database constraints also stop files from pointing at another user's batch.
 - Plan limits and quota are enforced in the database, so parallel uploads and several ZIP files cannot exceed them.
 - ZIP files are opened in memory by the image worker. Nothing is written to disk, so paths in the archive have no effect.
 - ZIP limits are checked before unpacking: total unpacked size, number of files (2,000) and size of the file list (1 MB). Nested archives are never opened.
@@ -41,6 +43,6 @@ Known limits:
 | Stage | Control |
 |---|---|
 | 6 | Delete face positions together with the batch |
-| 6 | Private previews and downloads, deletion of expired batches |
+| 6 | Deletion of expired batches, whole-batch downloads |
 
 The application detects faces only to position them. It must never identify or match people.

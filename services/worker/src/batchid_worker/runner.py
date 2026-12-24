@@ -12,6 +12,7 @@ from .config import Config
 from .db import Connection, connect
 from .extract import abandon_archive, extract_archive
 from .jobs import Job, LeaseLost, claim_job, finish_job, retry_job_later
+from .render import abandon_render, render
 from .storage import S3Storage, Storage
 
 logger = logging.getLogger(__name__)
@@ -23,6 +24,7 @@ DATABASE_ERRORS = (OSError, TimeoutError, asyncpg.PostgresError, asyncpg.Interfa
 HANDLERS = {
     "extract_archive": (extract_archive, abandon_archive),
     "analyse": (analyse, abandon_analysis),
+    "render": (render, abandon_render),
 }
 
 

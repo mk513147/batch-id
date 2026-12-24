@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { outputFormatSchema } from './photos.ts';
 
 export const planSchema = z.object({
   id: z.string(),
@@ -9,7 +10,7 @@ export const planSchema = z.object({
   maxUploadBytes: z.number().int(),
   maxUnzippedBytes: z.number().int(),
   retentionDays: z.number().int(),
-  outputFormats: z.array(z.enum(['jpeg', 'png'])),
+  outputFormats: z.array(outputFormatSchema),
   /** Whether users can choose this plan themselves. */
   selfService: z.boolean(),
 });

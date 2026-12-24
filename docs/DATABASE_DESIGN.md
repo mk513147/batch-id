@@ -24,8 +24,8 @@ The schema is defined by the files in `db/migrations`. All tables are in the `ap
 | `uploads` | One row per file sent, with its result. Makes retries safe and reports ZIP results | Yes |
 | `images` | One row per accepted photo, with its size, flags, face position and crop | Yes |
 | `stored_objects` | One row per stored file, so each deletion is confirmed and retried | Yes |
-| `processing_jobs` | Job queue with attempts and leases | Yes, for ZIP files and photo analysis |
-| `crop_presets` | Output sizes and face position. `user_id` is null for shared presets | Yes, three shared sizes |
+| `processing_jobs` | Job queue with attempts and leases | Yes, for ZIP files, photo analysis and final photos |
+| `crop_presets` | Output sizes and face position. `user_id` is null for shared presets | Yes, three shared sizes and users' own |
 
 There is no `sessions` table: Supabase Auth manages sessions.
 
@@ -46,14 +46,20 @@ Composite foreign keys such as `(batch_id, user_id)` stop a row from pointing at
 | `reject_upload` | Ends an upload and returns its quota |
 | `submit_batch` | Closes a batch to uploads and queues its photos |
 | `fail_image` | Marks a photo as failed and returns it to the monthly allowance |
+| `open_for_editing` | Locks a batch and checks that its photos can be changed |
+| `save_crops`, `reset_crop`, `skip_photo` | Change photos and discard their final versions |
+| `realign_photo` | Queues a new search for the face |
+| `change_size` | Queues all photos again for another size |
+| `export_batch` | Checks the plan's formats and queues missing final photos |
+| `discard_output` | Schedules deletion of a final photo and cancels its job |
 
 Quota functions lock the user's row first, so parallel uploads by one user take turns and cannot exceed a limit. Repeating an upload with the same key never charges twice. Changing plans does not reset usage.
 
 ## Crops
 
-`images.crop` holds `centreX`, `centreY`, `width`, `height` and `angle`: a rectangle around a centre, turned clockwise by `angle` degrees. Positions are in pixels of the original after applying its EXIF orientation, so a crop never depends on a preview's size.
+`images.crop` holds `centreX`, `centreY`, `width`, `height` and `angle`: a rectangle around a centre, turned clockwise by `angle` degrees. Positions are in pixels of the original after applying its EXIF orientation, so a crop never depends on a preview's size. `auto_crop` keeps the automatic crop, for resetting.
 
-A preset's `eye_line` is the distance from the top to the eyes, and `head_height` the distance from chin to crown, both as fractions of the output height. The shared presets are named by size only. Their face positions are starting values, not any country's rules.
+A preset's `eye_line` is the distance from the top to the eyes, and `head_height` the distance from chin to crown, both as fractions of the output height. The shared presets are named by size only. Their face positions are starting values, not any country's rules. A removed preset keeps its row, with `removed_at` set, because batches may still use it.
 
 ## Changing plan limits
 

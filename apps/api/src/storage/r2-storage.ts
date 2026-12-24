@@ -28,6 +28,7 @@ export function createR2Storage(bucket: R2Bucket): ObjectStorage {
       if (!object) throw new Error('stored file is missing');
       return new Uint8Array(await object.arrayBuffer());
     },
+    get: (key) => bucket.get(key),
     delete: (key) => bucket.delete(key),
   };
 }

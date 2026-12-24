@@ -10,8 +10,10 @@ import { authRoutes } from '../modules/auth/routes.ts';
 import { createAuthenticated, createCurrentSessionReader, createSessionReader } from '../modules/auth/session.ts';
 import { createSupabaseAuth } from '../modules/auth/supabase-auth.ts';
 import { createUploadReceiver } from '../modules/batches/receive-upload.ts';
-import { batchRoutes, presetRoutes, type UploadBody } from '../modules/batches/routes.ts';
+import { batchRoutes, type UploadBody } from '../modules/batches/routes.ts';
 import { healthRoutes } from '../modules/health/routes.ts';
+import { photoRoutes } from '../modules/photos/routes.ts';
+import { presetRoutes } from '../modules/presets/routes.ts';
 import type { ObjectStorage } from '../storage/object-storage.ts';
 import { errorHandler, notFound, requestContext, requireTrustedOrigin } from './middleware.ts';
 import type { RateLimiter } from './rate-limit.ts';
@@ -35,6 +37,7 @@ export function createApp(deps: AppDependencies): Express {
   const cookies = createAuthCookies(env.APP_ENV === 'production');
   const verify = createTokenVerifier(env.SUPABASE_URL);
   const requireSession = createSessionReader({ auth, cookies, verify });
+  const requireCurrentSession = createCurrentSessionReader({ cookies, verify });
   const authenticated = createAuthenticated(requireSession, useDatabase);
 
   const app = express();
@@ -53,11 +56,12 @@ export function createApp(deps: AppDependencies): Express {
   app.use('/api/plans', planRoutes(useDatabase));
   app.use('/api/account', accountRoutes(authenticated));
   app.use('/api/presets', presetRoutes(authenticated));
+  app.use('/api/batches/:batchId/photos', photoRoutes({ authenticated, requireCurrentSession, useDatabase, storage }));
   app.use(
     '/api/batches',
     batchRoutes({
       authenticated,
-      requireCurrentSession: createCurrentSessionReader({ cookies, verify }),
+      requireCurrentSession,
       limiter: uploadLimiter,
       uploadBody,
       receiveUpload: createUploadReceiver({ useDatabase, storage, logger }),

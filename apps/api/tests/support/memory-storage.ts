@@ -16,6 +16,10 @@ export function createMemoryStorage() {
       await hooks.afterPut?.();
     },
     readStart: async (key, length) => files.get(key)!.subarray(0, length),
+    async get(key) {
+      const content = files.get(key);
+      return content ? { body: new Blob([new Uint8Array(content)]).stream(), size: content.length } : null;
+    },
     async delete(key) {
       if (failing.delete) throw new Error('storage unavailable');
       files.delete(key);

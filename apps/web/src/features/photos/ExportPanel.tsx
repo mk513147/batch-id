@@ -1,0 +1,83 @@
+import { hasEnoughPixels, type Batch, type OutputFormat } from '@batch-id/contracts';
+import { useMutation, useQueryClient, useSuspenseQuery } from '@tanstack/react-query';
+import { useState } from 'react';
+import { Button } from '../../components/Button.tsx';
+import { ErrorNotice } from '../../components/ErrorNotice.tsx';
+import { accountQuery } from '../account/account-api.ts';
+import { batchQuery } from '../uploads/upload-api.ts';
+import { exportBatch } from './photo-api.ts';
+import { isIncluded } from './photo-status.ts';
+
+const FORMAT_TEXT: Record<OutputFormat, string> = {
+  jpeg: 'JPEG, high quality',
+  png: 'PNG, no compression loss, larger files',
+};
+
+const photos = (count: number) => (count === 1 ? '1 photo' : `${count} photos`);
+
+export function ExportPanel({ batch }: { batch: Batch }) {
+  const queryClient = useQueryClient();
+  const { outputFormats } = useSuspenseQuery(accountQuery).data.plan;
+  const [format, setFormat] = useState<OutputFormat>(outputFormats[0] ?? 'jpeg');
+  const [enlarge, setEnlarge] = useState(false);
+  const start = useMutation({
+    mutationFn: () => exportBatch(batch.id, { format, enlarge }),
+    onSuccess: (updated) => queryClient.setQueryData(batchQuery(batch.id).queryKey, updated),
+  });
+
+  const { preset } = batch;
+  if (!preset || batch.photos.some((photo) => photo.status === 'processing')) return null;
+  const included = batch.photos.filter(isIncluded);
+  if (included.length === 0) return null;
+  const small = included.filter((photo) => photo.crop && !hasEnoughPixels(photo.crop, preset));
+  const wanted = enlarge ? included : included.filter((photo) => !small.includes(photo));
+  const unchecked = wanted.filter((photo) => photo.status === 'needs_review').length;
+  const finished = wanted.filter((photo) => photo.output?.status === 'ready' && photo.output.format === format).length;
+  const rendering = batch.photos.filter((photo) => photo.output?.status === 'rendering').length;
+
+  return (
+    <section aria-label="Final photos" className="space-y-4 rounded-lg border border-slate-300 p-4">
+      <h2 className="text-xl font-semibold">Final photos</h2>
+      <p className="text-slate-600">
+        Each is made from your original, not from the preview, at exactly {preset.width} × {preset.height} pixels. Anything outside
+        the crop is not part of it.
+      </p>
+      {outputFormats.length > 1 && (
+        <label className="block">
+          <span className="block font-medium">File format</span>
+          <select
+            className="mt-1 rounded-md border border-slate-400 bg-white px-3 py-2"
+            value={format}
+            onChange={(event) => setFormat(event.target.value as OutputFormat)}
+          >
+            {outputFormats.map((option) => (
+              <option key={option} value={option}>
+                {FORMAT_TEXT[option]}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {small.length > 0 && (
+        <label className="flex items-start gap-2">
+          <input type="checkbox" className="mt-1.5" checked={enlarge} onChange={(event) => setEnlarge(event.target.checked)} />
+          <span>
+            Also make {photos(small.length)} with too few pixels, by enlarging. The result looks softer than a real{' '}
+            {preset.width} × {preset.height} photo. Otherwise left out.
+          </span>
+        </label>
+      )}
+      {unchecked > 0 && <p className="text-amber-800">{photos(unchecked)} not checked yet. The crop shown will be used.</p>}
+      {rendering > 0 ? (
+        <p role="status">Making {photos(rendering)}…</p>
+      ) : wanted.length > 0 && finished === wanted.length ? (
+        <p role="status" className="text-green-800">{photos(finished)} ready to download below.</p>
+      ) : (
+        <Button disabled={start.isPending || wanted.length === 0} onClick={() => start.mutate()}>
+          Make {photos(wanted.length - finished)}
+        </Button>
+      )}
+      {start.error && <ErrorNotice error={start.error} />}
+    </section>
+  );
+}

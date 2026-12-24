@@ -1,5 +1,7 @@
 export function formatBytes(bytes: number): string {
-  return bytes >= 1e9 ? `${bytes / 1e9} GB` : `${bytes / 1e6} MB`;
+  if (bytes < 1e6) return `${Math.ceil(bytes / 1e3)} KB`;
+  const [amount, unit] = bytes >= 1e9 ? [bytes / 1e9, 'GB'] : [bytes / 1e6, 'MB'];
+  return `${Math.round(amount * 10) / 10} ${unit}`;
 }
 
 export function formatDays(days: number): string {

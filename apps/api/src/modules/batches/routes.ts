@@ -1,7 +1,8 @@
 import {
+  chooseSizeInputSchema,
   createBatchInputSchema,
+  exportInputSchema,
   MAX_ARCHIVE_BYTES,
-  processBatchInputSchema,
   uploadHeadersSchema,
   type Upload,
 } from '@batch-id/contracts';
@@ -11,13 +12,14 @@ import { AppError } from '../../http/errors.ts';
 import { rateLimited, type RateLimiter } from '../../http/rate-limit.ts';
 import { parseInput } from '../../http/validate.ts';
 import type { Authenticated, RequireSession } from '../auth/session.ts';
+import { changeSize, exportBatch } from '../photos/queries.ts';
+import { requireOk } from '../photos/routes.ts';
 import { displayName } from './file-name.ts';
 import {
   cancelUpload,
   createBatch,
   getBatch,
   getUpload,
-  listPresets,
   submitBatch,
   type SubmitOutcome,
   type UploadRef,
@@ -44,15 +46,6 @@ const SUBMIT_ERRORS: Record<Exclude<SubmitOutcome, 'ok' | 'not_found'>, () => Ap
 
 const batchParams = z.object({ batchId: z.uuid() });
 const uploadParams = batchParams.extend({ uploadKey: z.uuid() });
-
-export function presetRoutes(authenticated: Authenticated): Router {
-  const router = Router();
-  router.get(
-    '/',
-    authenticated(({ db, userId }) => listPresets(db, userId)),
-  );
-  return router;
-}
 
 export function batchRoutes(deps: BatchRouteDependencies): Router {
   const { authenticated, requireCurrentSession, limiter, uploadBody, receiveUpload } = deps;
@@ -85,11 +78,33 @@ export function batchRoutes(deps: BatchRouteDependencies): Router {
     '/:batchId/process',
     authenticated(async ({ req, db, userId }) => {
       const { batchId } = parseInput(batchParams, req.params);
-      const { presetId } = parseInput(processBatchInputSchema, req.body);
+      const { presetId } = parseInput(chooseSizeInputSchema, req.body);
       await enforceLimit(userId);
       const outcome = await submitBatch(db, userId, batchId, presetId);
       if (outcome === 'not_found') throw batchNotFound();
       if (outcome !== 'ok') throw SUBMIT_ERRORS[outcome]();
+      return getBatch(db, userId, batchId);
+    }),
+  );
+
+  router.put(
+    '/:batchId/size',
+    authenticated(async ({ req, db, userId }) => {
+      const { batchId } = parseInput(batchParams, req.params);
+      const { presetId } = parseInput(chooseSizeInputSchema, req.body);
+      await enforceLimit(userId);
+      requireOk(await changeSize(db, userId, batchId, presetId));
+      return getBatch(db, userId, batchId);
+    }),
+  );
+
+  router.post(
+    '/:batchId/export',
+    authenticated(async ({ req, db, userId }) => {
+      const { batchId } = parseInput(batchParams, req.params);
+      const input = parseInput(exportInputSchema, req.body);
+      await enforceLimit(userId);
+      requireOk(await exportBatch(db, userId, batchId, input));
       return getBatch(db, userId, batchId);
     }),
   );

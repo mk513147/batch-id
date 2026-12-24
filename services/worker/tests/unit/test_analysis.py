@@ -8,8 +8,9 @@ import pytest
 from PIL import Image
 
 from batchid_worker.vision.analysis import Analysis, analyse_photo
-from batchid_worker.vision.crop import Preset
+from batchid_worker.vision.crop import Crop, Preset
 from batchid_worker.vision.faces import Face
+from batchid_worker.vision.photo import load_photo
 
 PRESET = Preset(width=200, height=250, eye_line=0.4, head_height=0.5)
 FACE = Face(
@@ -37,7 +38,7 @@ SHARP = noise()
 
 
 def analyse(*faces: Face, content: bytes = SHARP) -> Analysis:
-    return analyse_photo(content, PRESET, Finder(*faces))
+    return analyse_photo(load_photo(content), PRESET, Finder(*faces))
 
 
 def test_a_good_photo_has_no_flags() -> None:
@@ -88,3 +89,23 @@ def test_positions_refer_to_the_original_photo() -> None:
     result = analyse(FACE, content=noise(2560))
     assert result.face and result.face.chin == (1000, 1100)
     assert result.crop.height == pytest.approx(588)
+
+
+def test_looks_only_inside_an_area_chosen_by_the_user() -> None:
+    seen = []
+
+    class Recorder(Finder):
+        def find(self, pixels: np.ndarray) -> list[Face]:
+            seen.append(pixels.shape)
+            return self.faces
+
+    photo = load_photo(noise(2560))
+    area = Crop(centre_x=1200, centre_y=1200, width=800, height=1000, angle=0)
+    near = replace(FACE, left_eye=(170, 230), right_eye=(230, 230), chin=(200, 300), box=(140, 180, 260, 300))
+    corner = replace(FACE, box=(0, 0, 200, 200))
+    result = analyse_photo(photo, PRESET, Recorder(corner, near), area)
+    assert seen == [(500, 400, 3)]
+    # The area starts at (400, 350) in the reduced photo, which is half the original's size.
+    assert result.face and result.face.chin == (1200, 1300)
+    assert result.flags == []
+    assert analyse_photo(photo, PRESET, Recorder(), area).crop == area

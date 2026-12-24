@@ -1,5 +1,7 @@
-import type { Batch, Preset, Rejection, Upload, UploadKind } from '@batch-id/contracts';
+import type { Batch, Rejection, Upload, UploadKind } from '@batch-id/contracts';
 import type { Database } from '../../db/client.ts';
+import { PHOTO_JSON } from '../photos/queries.ts';
+import { PRESET_JSON } from '../presets/queries.ts';
 
 const UPLOAD_JSON = `jsonb_build_object(
   'key', u.upload_key, 'kind', u.kind, 'name', u.original_name, 'status', u.status, 'rejection', u.rejection,
@@ -31,23 +33,13 @@ export async function getBatch(db: Database, userId: string, batchId: string): P
          SELECT jsonb_agg(${UPLOAD_JSON} ORDER BY u.created_at, u.upload_key) FROM app.uploads u
          WHERE u.batch_id = b.id AND u.rejection IS DISTINCT FROM 'cancelled'), '[]'),
        'photos', coalesce((
-         SELECT jsonb_agg(jsonb_build_object('id', i.id, 'name', i.original_name, 'status', i.status, 'flags', i.quality_flags)
-           ORDER BY i.created_at, i.id)
-         FROM app.images i WHERE i.batch_id = b.id), '[]')) AS batch
-     FROM app.upload_batches b WHERE b.id = $2 AND b.user_id = $1`,
+         SELECT jsonb_agg(${PHOTO_JSON} ORDER BY i.created_at, i.id)
+         FROM app.images i WHERE i.batch_id = b.id), '[]'),
+       'preset', CASE WHEN p.id IS NOT NULL THEN ${PRESET_JSON} END) AS batch
+     FROM app.upload_batches b LEFT JOIN app.crop_presets p ON p.id = b.crop_preset_id WHERE b.id = $2 AND b.user_id = $1`,
     [userId, batchId],
   );
   return rows[0]?.batch;
-}
-
-/** The sizes available to everyone, and the user's own. */
-export async function listPresets(db: Database, userId: string): Promise<Preset[]> {
-  const { rows } = await db.query<Preset>(
-    `SELECT id, name, width_px AS width, height_px AS height, dpi FROM app.crop_presets
-     WHERE user_id IS NULL OR user_id = $1 ORDER BY user_id NULLS FIRST, created_at, id`,
-    [userId],
-  );
-  return rows;
 }
 
 export type SubmitOutcome = 'ok' | 'not_found' | 'unknown_preset' | 'batch_closed' | 'still_extracting' | 'empty';

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { photoSchema } from './photos.ts';
+import { photoSchema, presetSchema } from './photos.ts';
 
 /** Cloudflare's limit for one request on its free plan. ZIP files must fit in it. */
 export const MAX_ARCHIVE_BYTES = 100_000_000;
@@ -52,6 +52,8 @@ export const batchSchema = z.object({
   /** Cancelled uploads are left out. */
   uploads: z.array(uploadSchema),
   photos: z.array(photoSchema),
+  /** The photo size. Null until the batch is processed. */
+  preset: presetSchema.nullable(),
 });
 export type Batch = z.infer<typeof batchSchema>;
 
