@@ -18,6 +18,19 @@ interface SessionDependencies {
 
 export type RequireSession = (req: Request, res: Response) => Promise<Session>;
 
+/**
+ * Identifies the signed-in user without renewing an expired access token. Uploads use this: their
+ * response, and any new cookies in it, can arrive minutes later, when the refresh token has been replaced.
+ */
+export function createCurrentSessionReader({ cookies, verify }: Omit<SessionDependencies, 'auth'>): RequireSession {
+  return async (req) => {
+    const accessToken = cookies.accessToken(req);
+    const identity = accessToken ? await verify(accessToken) : undefined;
+    if (!accessToken || !identity) throw unauthenticated();
+    return { ...identity, accessToken };
+  };
+}
+
 /** Identifies the signed-in user, renewing an expired access token when possible. */
 export function createSessionReader({ auth, cookies, verify }: SessionDependencies): RequireSession {
   return async (req, res) => {

@@ -12,14 +12,11 @@ import { Router, type Request, type Response } from 'express';
 import type { Logger } from 'pino';
 import { AppError } from '../../http/errors.ts';
 import { clientIp } from '../../http/middleware.ts';
+import { rateLimited, type RateLimiter } from '../../http/rate-limit.ts';
 import { parseInput } from '../../http/validate.ts';
 import type { AuthCookies } from './cookies.ts';
 import type { RequireSession } from './session.ts';
-import { rateLimited, supabaseCodeOf, type SupabaseAuth } from './supabase-auth.ts';
-
-export interface RateLimiter {
-  limit(options: { key: string }): Promise<{ success: boolean }>;
-}
+import { supabaseCodeOf, type SupabaseAuth } from './supabase-auth.ts';
 
 interface AuthRouteDependencies {
   auth: SupabaseAuth;

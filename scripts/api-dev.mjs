@@ -20,6 +20,7 @@ const child = spawn(
   [
     join(root, 'node_modules', 'wrangler', 'bin', 'wrangler.js'),
     'dev',
+    'dev/worker.ts',
     '--local',
     '--ip=127.0.0.1',
     '--port=3001',

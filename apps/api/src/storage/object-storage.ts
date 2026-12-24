@@ -1,0 +1,16 @@
+/** Private file storage. Keys are random, internal and never sent to clients. */
+export interface ObjectStorage {
+  /** Streams a file of known length. Throws ChecksumMismatchError if it does not match `sha256` (hex). */
+  put(key: string, body: ReadableStream, options: { sha256?: string | undefined }): Promise<void>;
+  /** Reads the first `length` bytes, or fewer if the file is shorter. */
+  readStart(key: string, length: number): Promise<Uint8Array>;
+  /** Resolves only once storage confirms the file is gone. Deleting a missing file succeeds. */
+  delete(key: string): Promise<void>;
+}
+
+export class ChecksumMismatchError extends Error {
+  constructor(cause: unknown) {
+    super('stored file does not match its checksum', { cause });
+    this.name = 'ChecksumMismatchError';
+  }
+}

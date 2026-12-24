@@ -10,3 +10,8 @@ export function formatDays(days: number): string {
 export function formatDate(date: string): string {
   return new Date(date).toLocaleDateString(undefined, { dateStyle: 'long', timeZone: 'UTC' });
 }
+
+/** Formats a moment such as an expiry time in the user's time zone. */
+export function formatDateTime(moment: string): string {
+  return new Date(moment).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+}

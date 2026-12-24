@@ -14,6 +14,7 @@ export const errorCodeSchema = z.enum([
   'LINK_OTHER_BROWSER',
   'RATE_LIMITED',
   'PLAN_NOT_AVAILABLE',
+  'BATCH_CLOSED',
   'NOT_FOUND',
   'PAYLOAD_TOO_LARGE',
   'SERVICE_UNAVAILABLE',

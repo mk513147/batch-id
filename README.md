@@ -2,7 +2,7 @@
 
 Web application for batch processing ID and passport photographs: upload, automatic face alignment, manual crop correction, and temporary private storage.
 
-**Status: Stage 2 of 7.** Accounts, sign-in, plans and quota rules work. Photos cannot be uploaded or processed yet.
+**Status: Stage 3 of 7.** Accounts, plans, quotas, and photo and ZIP uploads work. Photos cannot be cropped or downloaded yet, and expired batches are not deleted yet.
 
 ## Quick start
 
@@ -15,6 +15,7 @@ copy .env.example .env      # then fill in the values
 npm run db:migrate
 npm run dev:api             # terminal 1
 npm run dev:web             # terminal 2, http://localhost:5173
+npm run worker:run          # terminal 3, opens ZIP files and cleans up
 ```
 
 ## Documentation
@@ -24,9 +25,9 @@ npm run dev:web             # terminal 2, http://localhost:5173
 | [Architecture](docs/ARCHITECTURE.md) | Components, hosting, decisions |
 | [Development guide](docs/DEVELOPMENT_GUIDE.md) | Setup, commands, conventions |
 | [API](docs/API_DOCUMENTATION.md) | Response format and endpoints |
-| [Database design](docs/DATABASE_DESIGN.md) | Migration rules and planned tables |
+| [Database design](docs/DATABASE_DESIGN.md) | Migration rules, tables and functions |
 | [Testing](docs/TESTING.md) | Test suites and how to run them |
 | [Security](docs/SECURITY.md) | Controls in place and planned |
-| [Storage and retention](docs/STORAGE_AND_RETENTION.md) | Planned file lifecycle |
+| [Storage and retention](docs/STORAGE_AND_RETENTION.md) | File lifecycle and cleanup |
 | [Dependency licences](docs/DEPENDENCY_LICENSES.md) | Every direct dependency |
 | [Dataset licences](docs/DATASET_LICENSES.md) | Test dataset records |

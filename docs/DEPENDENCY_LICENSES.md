@@ -16,6 +16,9 @@ Direct dependencies, checked on 2026-12-24 against npm and PyPI. `npm audit` rep
 | pino | 10.4.0 | MIT | API logging |
 | zod | 4.6.7 | MIT | Validation |
 | asyncpg | 0.32.0 | Apache-2.0 | PostgreSQL client for the image worker |
+| boto3 | 1.45.8 | Apache-2.0 | S3 client the image worker uses to reach R2 |
+
+boto3 brings in botocore, s3transfer and tzdata (Apache-2.0), jmespath and urllib3 (MIT) and python-dateutil (BSD-3-Clause). The OSV database listed no known vulnerabilities for these versions.
 
 ## Development
 
@@ -49,4 +52,4 @@ All are development tools and are not shipped with the application.
 
 ## Approved but not installed
 
-MediaPipe, OpenCV, Pillow, NumPy, the AWS S3 clients and others from the architecture review are added in the stage that uses them. MediaPipe's BlazeFace and Face Mesh V2 model cards state Apache-2.0; its expression model still needs checking.
+MediaPipe, OpenCV, Pillow, NumPy and others from the architecture review are added in the stage that uses them. MediaPipe's BlazeFace and Face Mesh V2 model cards state Apache-2.0; its expression model still needs checking.

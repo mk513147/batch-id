@@ -26,6 +26,14 @@ Supabase provides sign-in. The application's own tables can stay in your local P
 
 Supabase's built-in emails go only to members of your project, 2 an hour, so sign up with your own address. Real users need an email (SMTP) provider. Dashboard labels may differ slightly.
 
+## Storage setup
+
+None. `npm run dev:api` simulates the private bucket, and the `STORAGE_` values in `.env.example` already match it. Start the API before the image worker.
+
+## Running everything
+
+Use three terminals: `npm run dev:api`, `npm run dev:web` and `npm run worker:run`. Without the image worker, ZIP files stay at "Opening ZIP file…" and abandoned uploads are not cleaned up.
+
 ## Commands
 
 | Command | Purpose |
@@ -41,8 +49,10 @@ Supabase's built-in emails go only to members of your project, 2 an hour, so sig
 | `npm run db:rollback` | Undo the last migration. This deletes its tables and their data |
 | `npm run admin:set-plan -- <email> <plan>` | Assign a plan to a user who has signed in at least once |
 | `npm run worker:setup` | Create the Python environment |
-| `npm run worker:check` | Check the image worker's configuration and database connection |
+| `npm run worker:run` | Image worker: extracts ZIP files and cleans up |
+| `npm run worker:check` | Check the image worker's configuration, database and storage connections |
 | `npm run worker:test` | Image worker tests |
+| `npm run worker:test:integration` | Image worker tests against `TEST_DATABASE_URL` |
 
 "Worker" in command names means the Python image worker, not Cloudflare Workers.
 

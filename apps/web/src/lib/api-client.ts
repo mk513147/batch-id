@@ -17,7 +17,7 @@ export class ApiClientError extends Error {
 }
 
 interface RequestOptions {
-  method?: 'GET' | 'POST' | 'PUT';
+  method?: 'GET' | 'POST' | 'PUT' | 'DELETE';
   body?: unknown;
   signal?: AbortSignal;
 }
@@ -36,9 +36,18 @@ export async function apiRequest<T>(path: string, schema: z.ZodType<T>, options:
     throw new ApiClientError('NETWORK', 'Could not reach the service. Check your connection.', { cause });
   }
 
-  // A proxy can answer with HTML, so the body is not trusted to be JSON.
-  const body: unknown = await response.json().catch(() => undefined);
-  if (response.ok) {
+  return parseReply(response.ok, await response.text(), schema);
+}
+
+/** Validates a reply body. A proxy can answer with HTML, so it is not trusted to be JSON. */
+export function parseReply<T>(ok: boolean, text: string, schema: z.ZodType<T>): T {
+  let body: unknown;
+  try {
+    body = JSON.parse(text);
+  } catch {
+    body = undefined;
+  }
+  if (ok) {
     const parsed = successEnvelopeSchema(schema).safeParse(body);
     if (parsed.success) return parsed.data.data;
   } else {

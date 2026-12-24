@@ -1,6 +1,7 @@
 import { useSuspenseQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import { formatDate, formatDays } from '../../lib/format.ts';
+import { NewBatchButton } from '../uploads/NewBatchButton.tsx';
 import { accountQuery } from './account-api.ts';
 
 export function DashboardPage() {
@@ -9,7 +10,10 @@ export function DashboardPage() {
 
   return (
     <>
-      <h1 className="text-2xl font-semibold">Dashboard</h1>
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <h1 className="text-2xl font-semibold">Dashboard</h1>
+        <NewBatchButton />
+      </div>
       <div className="mt-6 grid gap-4 sm:grid-cols-2">
         <section className="rounded-lg border border-slate-300 p-4" aria-labelledby="quota-heading">
           <h2 id="quota-heading" className="font-medium">

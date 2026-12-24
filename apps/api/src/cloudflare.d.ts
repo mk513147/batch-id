@@ -2,11 +2,18 @@
 declare module 'cloudflare:workers' {
   export const env: Record<string, unknown> & {
     HYPERDRIVE: { connectionString: string };
-    AUTH_LIMITER: { limit(options: { key: string }): Promise<{ success: boolean }> };
+    AUTH_LIMITER: import('./http/rate-limit.ts').RateLimiter;
+    UPLOAD_LIMITER: import('./http/rate-limit.ts').RateLimiter;
+    PHOTOS: import('./storage/r2-storage.ts').R2Bucket;
   };
 }
 
 declare module 'cloudflare:node' {
   import type { Server } from 'node:http';
-  export function httpServerHandler(server: Server): { fetch: (...args: unknown[]) => Promise<Response> };
+  export function httpServerHandler(server: Server): {
+    fetch: (request: Request, env: unknown, context: ExecutionContext) => Promise<Response>;
+  };
+  export interface ExecutionContext {
+    waitUntil(work: Promise<unknown>): void;
+  }
 }

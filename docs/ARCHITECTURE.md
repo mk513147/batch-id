@@ -13,7 +13,7 @@ Browser ──> API (Cloudflare Workers) ──> PostgreSQL <── Image worker
 | Image worker | `services/worker` | Image validation, ZIP extraction, face detection, rendering |
 | Migrations | `db/migrations` | The only definition of the database schema |
 
-The API and image worker never call each other. They share the database, where the worker will claim rows from a `processing_jobs` table (Stage 4).
+The API and image worker never call each other. They share the database, where the worker claims rows from the `processing_jobs` table.
 
 ## Hosting
 
@@ -31,9 +31,9 @@ Nothing is deployed.
 Consequences:
 
 - **No CPU-heavy work in the API.** Image decoding, ZIP extraction and password hashing do not fit in 10 ms.
-- **Uploads stream to storage** and are never held in memory. ZIP files must stay under 100 MB.
-- **ZIP photos are counted by the image worker**, which will reserve quota atomically as it extracts them.
-- **One connection per request.** Workers cannot share sockets between requests, so `withDatabase` opens and closes a client each time.
+- **Uploads stream to storage** and are never held in memory. Their bodies bypass Express (`apps/api/src/worker.ts`), because copying them through JavaScript would use too much CPU. ZIP files must stay under 100 MB.
+- **ZIP photos are counted by the image worker**, which reserves quota for them before adding any.
+- **One connection per request.** Workers cannot share sockets between requests, so each request opens and closes a client. Uploads release it while the file is arriving.
 - **Hyperdrive query caching must be disabled.** Cached reads would return stale quota and ownership data.
 - **Only standard PostgreSQL features are used**, so the database can move to another host by changing `DATABASE_URL`.
 
@@ -47,12 +47,14 @@ Consequences:
 | 2026-12-24 | API on Cloudflare Workers; no paid database and not Neon | Requested by the project owner |
 | 2026-12-24 | Supabase over Aiven, Render and Prisma Postgres | Render's free database expires after 30 days; Prisma's operation cap is too low for a polling worker; Aiven allows only 20 connections |
 | 2026-12-24 | Everyone starts on the Free plan; paid plans are assigned by an administrator | Payments are outside Version 1 |
-
 | 2026-12-24 | Supabase Auth for sign-in | Secure password hashing needs far more than 10 ms of CPU |
 | 2026-12-24 | The API calls Supabase and keeps tokens in HttpOnly cookies | Page scripts cannot read tokens, and image previews can load with the session |
 | 2026-12-24 | PKCE email links | Work with Supabase's default emails, keep tokens out of URLs, and are useless in another browser |
 | 2026-12-24 | Quota rules are PostgreSQL functions | The API and the Python worker need the same atomic rules |
 | 2026-12-24 | Plain SQL through `pg`, no query builder | Few queries, and the important logic is in SQL functions |
+| 2026-12-24 | R2 simulated by Wrangler in development, not a folder on disk | The API and worker run the same storage code as in production |
+| 2026-12-24 | One request per photo, with a client-chosen key | Each photo has its own progress, retry and result |
+| 2026-12-24 | A ZIP with more new photos than the limit is refused whole | Adding only some of them would be a silent choice about which photos to drop |
 
 Open: where to host the image worker.
 

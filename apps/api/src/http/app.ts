@@ -6,11 +6,15 @@ import type { UseDatabase } from '../db/client.ts';
 import { accountRoutes, planRoutes } from '../modules/account/routes.ts';
 import { createTokenVerifier } from '../modules/auth/access-token.ts';
 import { createAuthCookies } from '../modules/auth/cookies.ts';
-import { authRoutes, type RateLimiter } from '../modules/auth/routes.ts';
-import { createAuthenticated, createSessionReader } from '../modules/auth/session.ts';
+import { authRoutes } from '../modules/auth/routes.ts';
+import { createAuthenticated, createCurrentSessionReader, createSessionReader } from '../modules/auth/session.ts';
 import { createSupabaseAuth } from '../modules/auth/supabase-auth.ts';
+import { createUploadReceiver } from '../modules/batches/receive-upload.ts';
+import { batchRoutes, type UploadBody } from '../modules/batches/routes.ts';
 import { healthRoutes } from '../modules/health/routes.ts';
+import type { ObjectStorage } from '../storage/object-storage.ts';
 import { errorHandler, notFound, requestContext, requireTrustedOrigin } from './middleware.ts';
+import type { RateLimiter } from './rate-limit.ts';
 
 export interface AppDependencies {
   env: Omit<Env, 'LOG_LEVEL'>;
@@ -18,13 +22,19 @@ export interface AppDependencies {
   useDatabase: UseDatabase;
   /** Limits sign-in and other account requests. */
   authLimiter: RateLimiter;
+  /** Limits uploads and new batches for each user. */
+  uploadLimiter: RateLimiter;
+  storage: ObjectStorage;
+  uploadBody: UploadBody;
 }
 
 /** Builds the app without opening ports or connections, so tests can supply their own dependencies. */
-export function createApp({ env, logger, useDatabase, authLimiter }: AppDependencies): Express {
+export function createApp(deps: AppDependencies): Express {
+  const { env, logger, useDatabase, authLimiter, uploadLimiter, storage, uploadBody } = deps;
   const auth = createSupabaseAuth(env.SUPABASE_URL, env.SUPABASE_SECRET_KEY);
   const cookies = createAuthCookies(env.APP_ENV === 'production');
-  const requireSession = createSessionReader({ auth, cookies, verify: createTokenVerifier(env.SUPABASE_URL) });
+  const verify = createTokenVerifier(env.SUPABASE_URL);
+  const requireSession = createSessionReader({ auth, cookies, verify });
   const authenticated = createAuthenticated(requireSession, useDatabase);
 
   const app = express();
@@ -42,6 +52,16 @@ export function createApp({ env, logger, useDatabase, authLimiter }: AppDependen
   app.use('/api/auth', authRoutes({ auth, cookies, requireSession, limiter: authLimiter, logger, webOrigin: env.WEB_ORIGIN }));
   app.use('/api/plans', planRoutes(useDatabase));
   app.use('/api/account', accountRoutes(authenticated));
+  app.use(
+    '/api/batches',
+    batchRoutes({
+      authenticated,
+      requireCurrentSession: createCurrentSessionReader({ cookies, verify }),
+      limiter: uploadLimiter,
+      uploadBody,
+      receiveUpload: createUploadReceiver({ useDatabase, storage, logger }),
+    }),
+  );
 
   app.use(notFound);
   app.use(errorHandler(logger));

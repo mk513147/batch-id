@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { AppError } from '../../http/errors.ts';
+import { rateLimited } from '../../http/rate-limit.ts';
 
 const TIMEOUT_MS = 10_000;
 
@@ -44,9 +45,6 @@ const KNOWN_ERRORS: Record<string, () => AppError> = {
 
 export function unauthenticated(): AppError {
   return new AppError(401, 'UNAUTHENTICATED', 'Sign in to continue.');
-}
-export function rateLimited(): AppError {
-  return new AppError(429, 'RATE_LIMITED', 'Too many attempts. Wait a few minutes and try again.');
 }
 function linkExpired(): AppError {
   return new AppError(400, 'LINK_EXPIRED', 'This link has expired or was already used.');

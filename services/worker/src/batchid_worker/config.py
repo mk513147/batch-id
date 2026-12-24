@@ -19,20 +19,44 @@ class ConfigError(Exception):
 
 
 @dataclass(frozen=True)
+class StorageConfig:
+    endpoint: str
+    bucket: str
+    access_key_id: str = field(repr=False)
+    secret_access_key: str = field(repr=False)
+
+
+@dataclass(frozen=True)
 class Config:
     # Left out of repr() because it contains the password.
     database_url: str = field(repr=False)
+    storage: StorageConfig
     log_level: str
 
 
 def load_config(env: Mapping[str, str]) -> Config:
     problems: list[str] = []
 
-    database_url = env.get("DATABASE_URL", "")
-    if not database_url:
-        problems.append("DATABASE_URL is required")
-    elif urlsplit(database_url).scheme not in ("postgres", "postgresql"):
+    def required(name: str) -> str:
+        value = env.get(name, "")
+        if not value:
+            problems.append(f"{name} is required")
+        return value
+
+    database_url = required("DATABASE_URL")
+    if database_url and urlsplit(database_url).scheme not in ("postgres", "postgresql"):
         problems.append("DATABASE_URL must be a postgresql:// URL")
+
+    storage = StorageConfig(
+        endpoint=required("STORAGE_ENDPOINT"),
+        bucket=required("STORAGE_BUCKET"),
+        access_key_id=required("STORAGE_ACCESS_KEY_ID"),
+        secret_access_key=required("STORAGE_SECRET_ACCESS_KEY"),
+    )
+    # Like the API, production rules apply unless development is chosen explicitly.
+    schemes = ("http", "https") if env.get("APP_ENV") == "development" else ("https",)
+    if storage.endpoint and urlsplit(storage.endpoint).scheme not in schemes:
+        problems.append(f"STORAGE_ENDPOINT must use {' or '.join(schemes)}")
 
     # The API and the worker share one LOG_LEVEL, which uses the API's names.
     log_level = LOG_LEVELS.get(env.get("LOG_LEVEL", "info"))
@@ -41,4 +65,4 @@ def load_config(env: Mapping[str, str]) -> Config:
 
     if problems or log_level is None:
         raise ConfigError("; ".join(problems))
-    return Config(database_url=database_url, log_level=log_level)
+    return Config(database_url=database_url, storage=storage, log_level=log_level)

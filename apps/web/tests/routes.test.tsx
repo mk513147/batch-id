@@ -1,71 +1,11 @@
-import type { Account, Plan } from '@batch-id/contracts';
-import { QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { StrictMode } from 'react';
-import { createMemoryRouter, RouterProvider } from 'react-router';
+import { cleanup, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createQueryClient } from '../src/app/query-client.ts';
-import { routes } from '../src/app/routes.tsx';
+import { account, click, ok, plan, renderAt, signedOut, stubApi, type } from './support.tsx';
 
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
 });
-
-const plan = (id: string, overrides: Partial<Plan> = {}): Plan => ({
-  id,
-  name: id[0]!.toUpperCase() + id.slice(1),
-  maxImagesPerBatch: 5,
-  maxImagesPerPeriod: 50,
-  maxFileBytes: 10_000_000,
-  maxUploadBytes: 50_000_000,
-  maxUnzippedBytes: 100_000_000,
-  retentionDays: 1,
-  outputFormats: ['jpeg'],
-  selfService: false,
-  ...overrides,
-});
-const account: Account = {
-  email: 'user@example.com',
-  plan: plan('free'),
-  usage: { periodStart: '2026-12-01', periodEnd: '2027-01-01', used: 12, reserved: 3 },
-};
-
-type Reply = { data: unknown } | { status: number; code: string; message: string };
-const signedOut: Reply = { status: 401, code: 'UNAUTHENTICATED', message: 'Sign in to continue.' };
-const ok = (status: string): Reply => ({ data: { status } });
-
-/** Answers API calls from a table and records them. Unlisted calls fail the test. */
-function stubApi(replies: Record<string, Reply | (() => Reply)>) {
-  const calls: { route: string; body: unknown }[] = [];
-  vi.stubGlobal('fetch', async (path: string, init: RequestInit) => {
-    const route = `${init.method} ${path}`;
-    calls.push({ route, body: init.body ? JSON.parse(String(init.body)) : undefined });
-    const entry = replies[route];
-    if (!entry) throw new Error(`Unexpected call: ${route}`);
-    const reply = typeof entry === 'function' ? entry() : entry;
-    if ('data' in reply) return new Response(JSON.stringify(reply));
-    const { status, ...error } = reply;
-    return new Response(JSON.stringify({ error: { ...error, requestId: 'r1' } }), { status });
-  });
-  return calls;
-}
-
-function renderAt(path: string) {
-  const router = createMemoryRouter(routes, { initialEntries: [path] });
-  render(
-    <StrictMode>
-      <QueryClientProvider client={createQueryClient()}>
-        <RouterProvider router={router} />
-      </QueryClientProvider>
-    </StrictMode>,
-  );
-  return router;
-}
-
-const type = (label: string, value: string) =>
-  fireEvent.change(screen.getByLabelText(label), { target: { value } });
-const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
 
 describe('dashboard', () => {
   it('shows the plan and quota, counting uploads in progress as unavailable', async () => {
