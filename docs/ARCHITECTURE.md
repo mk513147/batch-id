@@ -1,0 +1,64 @@
+# Architecture
+
+```
+Browser ──> API (Cloudflare Workers) ──> PostgreSQL <── Image worker (Python)
+                     └──> Private object storage <────────────┘
+```
+
+| Part | Location | Responsibility |
+|---|---|---|
+| Web app | `apps/web` | React user interface |
+| API | `apps/api` | Accounts, plans, quota, uploads, downloads, expiry |
+| Contracts | `packages/contracts` | Response schemas shared by the web app and API |
+| Image worker | `services/worker` | Image validation, ZIP extraction, face detection, rendering |
+| Migrations | `db/migrations` | The only definition of the database schema |
+
+The API and image worker never call each other. They share the database, where the worker will claim rows from a `processing_jobs` table (Stage 4).
+
+## Hosting
+
+Nothing is deployed.
+
+| Part | Choice | Limits that shape the design |
+|---|---|---|
+| API | Cloudflare Workers | Free plan: 10 ms CPU and 128 MB memory per request, 100,000 requests a day, 100 MB request body |
+| Database | Supabase Free, used as plain PostgreSQL | 500 MB, no backups, paused after a week without activity, 2 active projects |
+| Database pooling | Cloudflare Hyperdrive | Free plan: 100,000 queries a day |
+| Sign-in | Supabase Auth | Free up to 50,000 monthly users. Its own email sender reaches only project members, 2 emails an hour |
+| Object storage | Cloudflare R2 | 10 GB-month free, then metered |
+| Image worker | Undecided | Cannot run on Workers Free |
+
+Consequences:
+
+- **No CPU-heavy work in the API.** Image decoding, ZIP extraction and password hashing do not fit in 10 ms.
+- **Uploads stream to storage** and are never held in memory. ZIP files must stay under 100 MB.
+- **ZIP photos are counted by the image worker**, which will reserve quota atomically as it extracts them.
+- **One connection per request.** Workers cannot share sockets between requests, so `withDatabase` opens and closes a client each time.
+- **Hyperdrive query caching must be disabled.** Cached reads would return stale quota and ownership data.
+- **Only standard PostgreSQL features are used**, so the database can move to another host by changing `DATABASE_URL`.
+
+## Decisions
+
+| Date | Decision | Reason |
+|---|---|---|
+| 2026-12-24 | PostgreSQL-backed job queue, no Redis | One less service to run |
+| 2026-12-24 | asyncpg instead of psycopg | psycopg is LGPL-3.0 |
+| 2026-12-24 | TypeScript 6.0, not 7.1 | typescript-eslint does not support 7.x yet |
+| 2026-12-24 | API on Cloudflare Workers; no paid database and not Neon | Requested by the project owner |
+| 2026-12-24 | Supabase over Aiven, Render and Prisma Postgres | Render's free database expires after 30 days; Prisma's operation cap is too low for a polling worker; Aiven allows only 20 connections |
+| 2026-12-24 | Everyone starts on the Free plan; paid plans are assigned by an administrator | Payments are outside Version 1 |
+
+| 2026-12-24 | Supabase Auth for sign-in | Secure password hashing needs far more than 10 ms of CPU |
+| 2026-12-24 | The API calls Supabase and keeps tokens in HttpOnly cookies | Page scripts cannot read tokens, and image previews can load with the session |
+| 2026-12-24 | PKCE email links | Work with Supabase's default emails, keep tokens out of URLs, and are useless in another browser |
+| 2026-12-24 | Quota rules are PostgreSQL functions | The API and the Python worker need the same atomic rules |
+| 2026-12-24 | Plain SQL through `pg`, no query builder | Few queries, and the important logic is in SQL functions |
+
+Open: where to host the image worker.
+
+## Sign-in
+
+1. The browser sends credentials to the API, which passes them to Supabase and stores the returned tokens in cookies.
+2. On each request the API checks the access token's signature locally, using Supabase's public keys.
+3. An expired access token is renewed with the refresh token. If Supabase rejects it, the session is cleared; during an outage it is kept.
+4. The first authenticated request creates the user's row and default subscription (`app.ensure_user`).

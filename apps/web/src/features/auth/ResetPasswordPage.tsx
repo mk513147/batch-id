@@ -1,0 +1,25 @@
+import { useMutation } from '@tanstack/react-query';
+import { Navigate } from 'react-router';
+import { AuthForm } from './AuthForm.tsx';
+import { setPassword } from './auth-api.ts';
+import { EmailLink } from './EmailLink.tsx';
+import { NewPasswordField } from './fields.tsx';
+
+export function ResetPasswordPage() {
+  const mutation = useMutation({ mutationFn: setPassword });
+  if (mutation.isSuccess) return <Navigate to="/dashboard" replace />;
+
+  return (
+    <EmailLink flow="recovery" fallback={{ text: 'Request a new link', to: '/forgot-password' }}>
+      <h1 className="text-2xl font-semibold">Set a new password</h1>
+      <AuthForm
+        submitLabel="Save password"
+        pending={mutation.isPending}
+        error={mutation.error}
+        onSubmit={(field) => mutation.mutate(field('password'))}
+      >
+        <NewPasswordField label="New password" />
+      </AuthForm>
+    </EmailLink>
+  );
+}

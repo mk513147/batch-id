@@ -1,0 +1,39 @@
+import type { RouteObject } from 'react-router';
+import { MessagePage } from '../components/MessagePage.tsx';
+import { DashboardPage } from '../features/account/DashboardPage.tsx';
+import { PlansPage } from '../features/account/PlansPage.tsx';
+import { ConfirmEmailPage } from '../features/auth/ConfirmEmailPage.tsx';
+import { ForgotPasswordPage } from '../features/auth/ForgotPasswordPage.tsx';
+import { ResetPasswordPage } from '../features/auth/ResetPasswordPage.tsx';
+import { SignInPage } from '../features/auth/SignInPage.tsx';
+import { SignUpPage } from '../features/auth/SignUpPage.tsx';
+import { HomePage } from '../features/home/HomePage.tsx';
+import { AccountLayout } from './AccountLayout.tsx';
+import { AuthLayout } from './AuthLayout.tsx';
+
+export const routes: RouteObject[] = [
+  {
+    errorElement: <MessagePage title="Something went wrong" message="Reload the page to try again." />,
+    children: [
+      { path: '/', element: <HomePage /> },
+      {
+        element: <AuthLayout />,
+        children: [
+          { path: '/sign-in', element: <SignInPage /> },
+          { path: '/sign-up', element: <SignUpPage /> },
+          { path: '/forgot-password', element: <ForgotPasswordPage /> },
+          { path: '/auth/confirm', element: <ConfirmEmailPage /> },
+          { path: '/auth/reset', element: <ResetPasswordPage /> },
+        ],
+      },
+      {
+        element: <AccountLayout />,
+        children: [
+          { path: '/dashboard', element: <DashboardPage /> },
+          { path: '/plans', element: <PlansPage /> },
+        ],
+      },
+      { path: '*', element: <MessagePage title="Page not found" message="Check the address and try again." /> },
+    ],
+  },
+];

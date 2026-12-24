@@ -1,0 +1,64 @@
+import { accountSchema, plansSchema } from '@batch-id/contracts';
+import request from 'supertest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createDatabase } from '../../src/db/client.ts';
+import { startFakeSupabase } from '../support/fake-supabase.ts';
+import { createTestApp, WEB_ORIGIN } from '../support/test-app.ts';
+import { testDatabaseUrl } from './test-database.ts';
+
+const useDatabase = createDatabase(testDatabaseUrl());
+let supabase: Awaited<ReturnType<typeof startFakeSupabase>>;
+let app: ReturnType<typeof createTestApp>['app'];
+
+beforeAll(async () => {
+  supabase = await startFakeSupabase();
+  app = createTestApp({ env: { SUPABASE_URL: supabase.url }, useDatabase }).app;
+});
+afterAll(() => supabase.close());
+
+async function signIn() {
+  const user = supabase.addUser();
+  const agent = request.agent(app);
+  await agent.post('/api/auth/sign-in').set('Origin', WEB_ORIGIN).send({ email: user.email, password: user.password });
+  return { user, agent };
+}
+
+describe('account', () => {
+  it('requires a session', async () => {
+    const res = await request(app).get('/api/account');
+    expect(res.status).toBe(401);
+    expect(res.body.error.code).toBe('UNAUTHENTICATED');
+  });
+
+  it('creates the account on first use, on the default plan with no usage', async () => {
+    const { user, agent } = await signIn();
+    const responses = await Promise.all([1, 2, 3].map(() => agent.get('/api/account')));
+    for (const res of responses) {
+      const account = accountSchema.parse(res.body.data);
+      expect(account).toMatchObject({ email: user.email, plan: { id: 'free' }, usage: { used: 0, reserved: 0 } });
+      expect(account.usage.periodStart).toMatch(/-01$/);
+      expect(account.usage.periodEnd > account.usage.periodStart).toBe(true);
+    }
+  });
+
+  it('refuses plans that are not self-service', async () => {
+    const { agent } = await signIn();
+    const choose = (planId: string) => agent.put('/api/account/plan').set('Origin', WEB_ORIGIN).send({ planId });
+    expect((await choose('pro')).body.error.code).toBe('PLAN_NOT_AVAILABLE');
+    expect((await choose('free')).body.data.plan.id).toBe('free');
+  });
+
+  it('shows each user only their own account', async () => {
+    const [first, second] = [await signIn(), await signIn()];
+    await first.agent.get('/api/account');
+    await useDatabase((db) => db.query("SELECT app.set_plan($1, 'pro', 'admin')", [first.user.id]));
+    expect((await first.agent.get('/api/account')).body.data).toMatchObject({ email: first.user.email, plan: { id: 'pro' } });
+    const other = await second.agent.get(`/api/account?userId=${first.user.id}`);
+    expect(other.body.data).toMatchObject({ email: second.user.email, plan: { id: 'free' } });
+  });
+});
+
+it('lists plans without a session', async () => {
+  const res = await request(app).get('/api/plans');
+  expect(plansSchema.parse(res.body.data).map((plan) => plan.id)).toEqual(['free', 'basic', 'pro']);
+});

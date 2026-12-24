@@ -1,0 +1,44 @@
+import type { Account, Plan } from '@batch-id/contracts';
+import type { Database } from '../../db/client.ts';
+
+/** Built as JSON because pg returns plain bigint columns as strings. */
+const PLAN_JSON = `jsonb_build_object(
+  'id', p.id, 'name', p.name,
+  'maxImagesPerBatch', p.max_images_per_batch, 'maxImagesPerPeriod', p.max_images_per_period,
+  'maxFileBytes', p.max_file_bytes, 'maxUploadBytes', p.max_upload_bytes,
+  'maxUnzippedBytes', p.max_unzipped_bytes, 'retentionDays', p.retention_days,
+  'outputFormats', to_jsonb(p.output_formats), 'selfService', p.is_self_service)`;
+
+export async function listPlans(db: Database): Promise<Plan[]> {
+  const { rows } = await db.query<{ plan: Plan }>(
+    `SELECT ${PLAN_JSON} AS plan FROM app.plans p WHERE p.is_active ORDER BY p.sort_order`,
+  );
+  return rows.map((row) => row.plan);
+}
+
+export async function getAccount(db: Database, userId: string): Promise<Account> {
+  const { rows } = await db.query<{ email: string; plan: Plan } & Account['usage']>(
+    `SELECT u.email, ${PLAN_JSON} AS plan,
+       app.current_period()::text AS "periodStart",
+       (app.current_period() + interval '1 month')::date::text AS "periodEnd",
+       coalesce(r.used, 0) AS used, coalesce(r.reserved, 0) AS reserved
+     FROM app.users u
+     JOIN app.subscriptions s ON s.user_id = u.id AND s.ended_at IS NULL
+     JOIN app.plans p ON p.id = s.plan_id
+     LEFT JOIN app.usage_records r ON r.user_id = u.id AND r.period_start = app.current_period()
+     WHERE u.id = $1`,
+    [userId],
+  );
+  const row = rows[0];
+  if (!row) throw new Error('account has no active subscription');
+  const { email, plan, ...usage } = row;
+  return { email, plan, usage };
+}
+
+export async function choosePlan(db: Database, userId: string, planId: string): Promise<boolean> {
+  const { rows } = await db.query<{ outcome: string }>("SELECT app.set_plan($1, $2, 'user') AS outcome", [
+    userId,
+    planId,
+  ]);
+  return rows[0]?.outcome === 'ok';
+}

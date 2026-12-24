@@ -1,0 +1,32 @@
+# Batch ID
+
+Web application for batch processing ID and passport photographs: upload, automatic face alignment, manual crop correction, and temporary private storage.
+
+**Status: Stage 2 of 7.** Accounts, sign-in, plans and quota rules work. Photos cannot be uploaded or processed yet.
+
+## Quick start
+
+Requires Node.js 24.15+, Python 3.13, PostgreSQL 17 or 18, and a free Supabase project for sign-in. Set up the databases and Supabase as described in [docs/DEVELOPMENT_GUIDE.md](docs/DEVELOPMENT_GUIDE.md), then:
+
+```
+npm install
+npm run worker:setup
+copy .env.example .env      # then fill in the values
+npm run db:migrate
+npm run dev:api             # terminal 1
+npm run dev:web             # terminal 2, http://localhost:5173
+```
+
+## Documentation
+
+| Document | Contents |
+|---|---|
+| [Architecture](docs/ARCHITECTURE.md) | Components, hosting, decisions |
+| [Development guide](docs/DEVELOPMENT_GUIDE.md) | Setup, commands, conventions |
+| [API](docs/API_DOCUMENTATION.md) | Response format and endpoints |
+| [Database design](docs/DATABASE_DESIGN.md) | Migration rules and planned tables |
+| [Testing](docs/TESTING.md) | Test suites and how to run them |
+| [Security](docs/SECURITY.md) | Controls in place and planned |
+| [Storage and retention](docs/STORAGE_AND_RETENTION.md) | Planned file lifecycle |
+| [Dependency licences](docs/DEPENDENCY_LICENSES.md) | Every direct dependency |
+| [Dataset licences](docs/DATASET_LICENSES.md) | Test dataset records |
