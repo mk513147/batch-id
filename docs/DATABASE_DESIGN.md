@@ -22,10 +22,10 @@ The schema is defined by the files in `db/migrations`. All tables are in the `ap
 | `quota_reservations` | Quota held by one upload until it finishes or expires | Yes |
 | `upload_batches` | Lifecycle and `expires_at`, fixed at creation | Yes |
 | `uploads` | One row per file sent, with its result. Makes retries safe and reports ZIP results | Yes |
-| `images` | One row per accepted photo. Detection and crop settings follow in Stages 4 and 5 | Yes |
+| `images` | One row per accepted photo, with its size, flags, face position and crop | Yes |
 | `stored_objects` | One row per stored file, so each deletion is confirmed and retried | Yes |
-| `processing_jobs` | Job queue with attempts and leases | Yes, for ZIP files |
-| `crop_presets` | Output sizes and face position. `user_id` is null for shared presets | From Stage 5 |
+| `processing_jobs` | Job queue with attempts and leases | Yes, for ZIP files and photo analysis |
+| `crop_presets` | Output sizes and face position. `user_id` is null for shared presets | Yes, three shared sizes |
 
 There is no `sessions` table: Supabase Auth manages sessions.
 
@@ -44,8 +44,16 @@ Composite foreign keys such as `(batch_id, user_id)` stop a row from pointing at
 | `finish_upload` | Accepts a stored photo and charges it, or queues a ZIP |
 | `finish_extraction` | Adds a ZIP's photos and charges them, all or nothing |
 | `reject_upload` | Ends an upload and returns its quota |
+| `submit_batch` | Closes a batch to uploads and queues its photos |
+| `fail_image` | Marks a photo as failed and returns it to the monthly allowance |
 
 Quota functions lock the user's row first, so parallel uploads by one user take turns and cannot exceed a limit. Repeating an upload with the same key never charges twice. Changing plans does not reset usage.
+
+## Crops
+
+`images.crop` holds `centreX`, `centreY`, `width`, `height` and `angle`: a rectangle around a centre, turned clockwise by `angle` degrees. Positions are in pixels of the original after applying its EXIF orientation, so a crop never depends on a preview's size.
+
+A preset's `eye_line` is the distance from the top to the eyes, and `head_height` the distance from chin to crown, both as fractions of the output height. The shared presets are named by size only. Their face positions are starting values, not any country's rules.
 
 ## Changing plan limits
 

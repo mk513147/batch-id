@@ -28,7 +28,7 @@ Branch on `code`, never on `message`. `issues` appears only with `VALIDATION_FAI
 | `WEAK_PASSWORD`, `SAME_PASSWORD` | 400 |
 | `LINK_EXPIRED`, `LINK_OTHER_BROWSER` | 400 |
 | `PLAN_NOT_AVAILABLE` | 403 |
-| `BATCH_CLOSED` | 409 |
+| `BATCH_CLOSED`, `BATCH_NOT_READY` | 409 |
 | `RATE_LIMITED` | 429 |
 | `NOT_FOUND` | 404 |
 | `PAYLOAD_TOO_LARGE` | 413 |
@@ -52,15 +52,28 @@ Requests other than GET, HEAD and OPTIONS must send an `Origin` header equal to 
 | `POST /api/auth/recover` | `{ email }`. Answers `email_sent` even if there is no account |
 | `POST /api/auth/link` | `{ flow, code }` from an emailed link; `flow` is `signup` or `recovery` |
 | `POST /api/auth/password` | `{ password }`. Requires a session |
-
+| `GET /api/presets` | Photo sizes the user can choose. Requires a session |
 | `POST /api/batches` | `{ requestKey }`, a UUID. Repeating it returns the same batch |
-| `GET /api/batches/:id` | The batch and its uploads. Poll it while an upload is `extracting` |
+| `GET /api/batches/:id` | The batch, its uploads and its photos. Poll it while an upload is `extracting` or a photo is `processing` |
+| `POST /api/batches/:id/process` | `{ presetId }`. Closes the batch to uploads and queues its photos. Repeating it with the same size changes nothing |
 | `PUT /api/batches/:id/uploads/:key` | Upload one photo or ZIP. See below |
 | `DELETE /api/batches/:id/uploads/:key` | Cancel an unfinished upload. Finished uploads are returned unchanged |
 
 All `/api/batches` endpoints require a session. Another user's batch is reported as `NOT_FOUND`.
 
 Sessions are HttpOnly cookies. Except for sign-out, `/api/auth` requests are limited to about 20 a minute per IP address and per email. The input and output schemas are in `packages/contracts`.
+
+## Photo results
+
+| Photo status | Meaning |
+|---|---|
+| `pending` | The batch has not been processed yet |
+| `processing` | Waiting for the image worker |
+| `ready` | A crop was found and nothing looks wrong |
+| `needs_review` | A crop exists, but `flags` says what a person should check |
+| `failed` | The file cannot be processed. It no longer counts towards the month |
+
+The flags are `no_face`, `multiple_faces`, `low_confidence`, `blurry`, `low_resolution`, `excessive_tilt`, `turned_away` and `tight_framing`.
 
 ## Uploading a file
 

@@ -6,6 +6,7 @@ import time
 
 import asyncpg
 
+from .analyse import abandon_analysis, analyse
 from .cleanup import clean_up
 from .config import Config
 from .db import Connection, connect
@@ -19,7 +20,10 @@ POLL_SECONDS = 2
 CLEANUP_SECONDS = 60
 RECONNECT_SECONDS = 10
 DATABASE_ERRORS = (OSError, TimeoutError, asyncpg.PostgresError, asyncpg.InterfaceError)
-HANDLERS = {"extract_archive": (extract_archive, abandon_archive)}
+HANDLERS = {
+    "extract_archive": (extract_archive, abandon_archive),
+    "analyse": (analyse, abandon_analysis),
+}
 
 
 async def run_next_job(db: Connection, storage: Storage) -> Job | None:

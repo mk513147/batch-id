@@ -21,6 +21,9 @@
 - Plan limits and quota are enforced in the database, so parallel uploads and several ZIP files cannot exceed them.
 - ZIP files are opened in memory by the image worker. Nothing is written to disk, so paths in the archive have no effect.
 - ZIP limits are checked before unpacking: total unpacked size, number of files (2,000) and size of the file list (1 MB). Nested archives are never opened.
+- Photos are decoded only by the image worker, only as JPEG, PNG or WebP, and only up to 65 megapixels. The size is checked before decoding.
+- Only the face box, eye points, chin, angles and confidence are stored. The model's 478 face points are never stored, and no face data is logged or sent to the browser.
+- Face models run locally. No photo or usage data leaves the image worker. Models are pinned by checksum.
 - Upload requests are rate limited for each user.
 - Account requests are rate limited by IP address and by email. Cloudflare's counters are approximate.
 - User IDs come only from the verified session, never from the request.
@@ -28,7 +31,8 @@
 Known limits:
 
 - After signing out, a copied access token stays valid until it expires, by default within an hour.
-- Uploads are checked by signature, not decoded, until Stage 4. A file can start like a JPEG and still be broken.
+- Uploads are checked by signature and decoded only when the batch is processed, so a broken file is reported then.
+- Pillow 13.0.0 has an open advisory (GHSA-rr9w-vmjp-9cg9) in `ImageMath`, reached through TIFF files. This application uses neither. Update when a fix is released.
 - `STORAGE_SECRET_ACCESS_KEY` should belong to an R2 token limited to this one bucket. Only the image worker needs it.
 - `SUPABASE_SECRET_KEY` has full access to the Supabase project. Keep it in `.env` locally and in Workers secrets in production, never in the web app.
 
@@ -36,7 +40,7 @@ Known limits:
 
 | Stage | Control |
 |---|---|
-| 4 | Decoding limits; keep only the face box and eye points, deleted with the batch |
+| 6 | Delete face positions together with the batch |
 | 6 | Private previews and downloads, deletion of expired batches |
 
 The application detects faces only to position them. It must never identify or match people.

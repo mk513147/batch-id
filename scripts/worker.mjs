@@ -26,13 +26,16 @@ if (action === 'setup') {
     else run(`python${PYTHON_VERSION}`, ['-m', 'venv', '.venv']);
   }
   run(venvPython, ['-m', 'pip', 'install', '--disable-pip-version-check', '-r', 'requirements-dev.txt']);
+  run(venvPython, ['-m', 'batchid_worker', 'download-models']);
 } else if (action === 'run' || action === 'test') {
   if (!existsSync(venvPython)) {
     console.error('The Python environment is missing. Run: npm run worker:setup');
     process.exit(1);
   }
   run(venvPython, ['-m', action === 'test' ? 'pytest' : 'batchid_worker', ...args]);
+} else if (action === 'dataset') {
+  run(venvPython, [join(import.meta.dirname, 'dataset', 'download_images.py')]);
 } else {
-  console.error('Usage: node scripts/worker.mjs setup | test | run <command>');
+  console.error('Usage: node scripts/worker.mjs setup | test | dataset | run <command>');
   process.exit(2);
 }

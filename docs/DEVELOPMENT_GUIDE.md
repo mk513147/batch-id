@@ -32,7 +32,7 @@ None. `npm run dev:api` simulates the private bucket, and the `STORAGE_` values 
 
 ## Running everything
 
-Use three terminals: `npm run dev:api`, `npm run dev:web` and `npm run worker:run`. Without the image worker, ZIP files stay at "Opening ZIP file…" and abandoned uploads are not cleaned up.
+Use three terminals: `npm run dev:api`, `npm run dev:web` and `npm run worker:run`. Without the image worker, ZIP files stay at "Opening ZIP file…", photos stay at "Processing…" and abandoned uploads are not cleaned up.
 
 ## Commands
 
@@ -48,11 +48,13 @@ Use three terminals: `npm run dev:api`, `npm run dev:web` and `npm run worker:ru
 | `npm run db:migrate` | Apply migrations to `DATABASE_URL` |
 | `npm run db:rollback` | Undo the last migration. This deletes its tables and their data |
 | `npm run admin:set-plan -- <email> <plan>` | Assign a plan to a user who has signed in at least once |
-| `npm run worker:setup` | Create the Python environment |
-| `npm run worker:run` | Image worker: extracts ZIP files and cleans up |
-| `npm run worker:check` | Check the image worker's configuration, database and storage connections |
+| `npm run worker:setup` | Create the Python environment and download the face models (5 MB), checking their checksums |
+| `npm run worker:run` | Image worker: extracts ZIP files, analyses photos and cleans up |
+| `npm run worker:check` | Check the image worker's configuration, face models, database and storage connections |
 | `npm run worker:test` | Image worker tests |
 | `npm run worker:test:integration` | Image worker tests against `TEST_DATABASE_URL` |
+| `npm run dataset:download` | Download the test photos for the accuracy tests (about 40 MB) |
+| `npm run worker:test:accuracy` | Measure face detection and cropping on the test photos |
 
 "Worker" in command names means the Python image worker, not Cloudflare Workers.
 

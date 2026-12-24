@@ -1,4 +1,10 @@
-import { createBatchInputSchema, MAX_ARCHIVE_BYTES, uploadHeadersSchema, type Upload } from '@batch-id/contracts';
+import {
+  createBatchInputSchema,
+  MAX_ARCHIVE_BYTES,
+  processBatchInputSchema,
+  uploadHeadersSchema,
+  type Upload,
+} from '@batch-id/contracts';
 import { Router, type Request } from 'express';
 import { z } from 'zod';
 import { AppError } from '../../http/errors.ts';
@@ -6,7 +12,16 @@ import { rateLimited, type RateLimiter } from '../../http/rate-limit.ts';
 import { parseInput } from '../../http/validate.ts';
 import type { Authenticated, RequireSession } from '../auth/session.ts';
 import { displayName } from './file-name.ts';
-import { cancelUpload, createBatch, getBatch, getUpload, type UploadRef } from './queries.ts';
+import {
+  cancelUpload,
+  createBatch,
+  getBatch,
+  getUpload,
+  listPresets,
+  submitBatch,
+  type SubmitOutcome,
+  type UploadRef,
+} from './queries.ts';
 import { batchNotFound, type IncomingFile } from './receive-upload.ts';
 
 /** Returns the raw body of an upload request, or undefined if it has none. */
@@ -20,8 +35,24 @@ interface BatchRouteDependencies {
   receiveUpload: (ref: UploadRef, file: IncomingFile) => Promise<Upload>;
 }
 
+const SUBMIT_ERRORS: Record<Exclude<SubmitOutcome, 'ok' | 'not_found'>, () => AppError> = {
+  unknown_preset: () => new AppError(400, 'BAD_REQUEST', 'This photo size does not exist.'),
+  batch_closed: () => new AppError(409, 'BATCH_CLOSED', 'This batch has already been processed or has expired.'),
+  still_extracting: () => new AppError(409, 'BATCH_NOT_READY', 'A ZIP file is still being opened. Try again in a moment.'),
+  empty: () => new AppError(409, 'BATCH_NOT_READY', 'Add at least one photo first.'),
+};
+
 const batchParams = z.object({ batchId: z.uuid() });
 const uploadParams = batchParams.extend({ uploadKey: z.uuid() });
+
+export function presetRoutes(authenticated: Authenticated): Router {
+  const router = Router();
+  router.get(
+    '/',
+    authenticated(({ db, userId }) => listPresets(db, userId)),
+  );
+  return router;
+}
 
 export function batchRoutes(deps: BatchRouteDependencies): Router {
   const { authenticated, requireCurrentSession, limiter, uploadBody, receiveUpload } = deps;
@@ -47,6 +78,19 @@ export function batchRoutes(deps: BatchRouteDependencies): Router {
       const batch = await getBatch(db, userId, batchId);
       if (!batch) throw batchNotFound();
       return batch;
+    }),
+  );
+
+  router.post(
+    '/:batchId/process',
+    authenticated(async ({ req, db, userId }) => {
+      const { batchId } = parseInput(batchParams, req.params);
+      const { presetId } = parseInput(processBatchInputSchema, req.body);
+      await enforceLimit(userId);
+      const outcome = await submitBatch(db, userId, batchId, presetId);
+      if (outcome === 'not_found') throw batchNotFound();
+      if (outcome !== 'ok') throw SUBMIT_ERRORS[outcome]();
+      return getBatch(db, userId, batchId);
     }),
   );
 

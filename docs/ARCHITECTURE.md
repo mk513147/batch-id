@@ -56,7 +56,24 @@ Consequences:
 | 2026-12-24 | One request per photo, with a client-chosen key | Each photo has its own progress, retry and result |
 | 2026-12-24 | A ZIP with more new photos than the limit is refused whole | Adding only some of them would be a silent choice about which photos to drop |
 
+| 2026-12-24 | Google's face models in OpenCV, without the MediaPipe package | The package reports usage to Google with no documented way to turn it off |
+| 2026-12-24 | Photos that cannot be decoded are returned to the monthly allowance | The user got nothing for them |
+
 Open: where to host the image worker.
+
+## Photo analysis
+
+The image worker runs one job per photo:
+
+1. **Decode** at up to 1280 pixels, with the EXIF orientation applied. The original is never changed.
+2. **Find faces** in all four orientations, because a sideways face can be found with misplaced points in the wrong one. The orientation with the highest score wins.
+3. **Place points** on each face with the landmark model, twice: the first pass straightens the view for the second.
+4. **Calculate the crop** from the eyes, chin and preset. The crown is estimated, because hair and hats hide it. The crop is moved or shrunk to stay inside the photo.
+5. **Flag** anything a person should check.
+
+Rotation corrects the eye line only above 1 degree, and never when confidence is low. Photos are not enlarged: a crop with fewer pixels than the output is flagged.
+
+The image worker needs about 700 MB of memory for the largest photo allowed. Typical phone photos need far less.
 
 ## Sign-in
 

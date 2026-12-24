@@ -6,6 +6,8 @@ import { formatDateTime } from '../../lib/format.ts';
 import { accountQuery } from '../account/account-api.ts';
 import { checkFile, kindOf } from './check-file.ts';
 import { FilePicker } from './FilePicker.tsx';
+import { PhotoList } from './PhotoList.tsx';
+import { ProcessForm } from './ProcessForm.tsx';
 import { batchQuery, cancelUpload } from './upload-api.ts';
 import type { QueueItem } from './upload-queue.ts';
 import { UploadList } from './UploadList.tsx';
@@ -52,26 +54,48 @@ function Workspace({ batch }: { batch: Batch }) {
     );
   };
 
+  const open = batch.status === 'open';
+  const files = (
+    <UploadList
+      items={items}
+      uploads={batch.uploads}
+      onRetry={(key) => queue.retry(key)}
+      onCancel={(key) => void queue.cancel(key)}
+      onRemove={(key) => removeInterrupted.mutate(key)}
+    />
+  );
+  // Photos in a ZIP that is still being opened would miss the batch.
+  const settled =
+    items.every((item) => item.rejection || item.status === 'failed') &&
+    batch.uploads.every((upload) => upload.status !== 'extracting');
+
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-semibold">Upload photos</h1>
+        <h1 className="text-2xl font-semibold">{open ? 'Upload photos' : 'Your photos'}</h1>
         <p className="mt-1 text-slate-600">
-          Up to {plan.maxImagesPerBatch} photos in this batch. It is available until {formatDateTime(batch.expiresAt)}.
+          {open && <>Up to {plan.maxImagesPerBatch} photos in this batch. </>}It is available until {formatDateTime(batch.expiresAt)}.
         </p>
       </div>
-      {batch.status === 'open' && <FilePicker onFiles={addFiles} />}
+      {open && <FilePicker onFiles={addFiles} />}
       <p role="status">
         <span className="font-semibold">{accepted}</span> accepted, <span className="font-semibold">{rejected}</span> rejected
       </p>
       {removeInterrupted.error && <ErrorNotice error={removeInterrupted.error} />}
-      <UploadList
-        items={items}
-        uploads={batch.uploads}
-        onRetry={(key) => queue.retry(key)}
-        onCancel={(key) => void queue.cancel(key)}
-        onRemove={(key) => removeInterrupted.mutate(key)}
-      />
+      {open ? (
+        <>
+          {files}
+          {accepted > 0 && <ProcessForm batchId={batch.id} ready={settled} />}
+        </>
+      ) : (
+        <>
+          <PhotoList photos={batch.photos} />
+          <details>
+            <summary className="cursor-pointer">Uploaded files</summary>
+            <div className="mt-2">{files}</div>
+          </details>
+        </>
+      )}
     </div>
   );
 }

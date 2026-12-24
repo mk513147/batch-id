@@ -5,6 +5,7 @@
 | API, contracts and web unit tests | `npm test` | Nothing |
 | Integration tests | `npm run test:integration` | `TEST_DATABASE_URL` |
 | Image worker | `npm run worker:test` | `npm run worker:setup` |
+| Face detection accuracy | `npm run worker:test:accuracy` | `npm run worker:setup`, `npm run dataset:download` |
 | Image worker with a database | `npm run worker:test:integration` | `npm run worker:setup`, `TEST_DATABASE_URL` |
 
 Apply migrations to the test database first by running `npm run db:migrate` with `DATABASE_URL` set to the test URL.
@@ -17,4 +18,33 @@ Run the two database suites one after the other. They share the test database an
 
 Unit tests run in Node.js, not the Workers runtime. After changing `apps/api/src/worker.ts` or API dependencies, also run `npm run dev:api` and upload a photo: streaming into storage is only exercised there.
 
-Not present yet: end-to-end browser tests (`tests/e2e`) and computer vision tests with the dataset (`tests/fixtures`).
+## Face detection accuracy
+
+Measured on 2026-12-24 with the 120 photos in [DATASET_LICENSES.md](DATASET_LICENSES.md), against boxes drawn by people. The tests fail if results fall clearly below these.
+
+| Measure | Result |
+|---|---|
+| Faces found | 58 of 60 portraits, 13 of 14 small faces, 5 of 6 sideways |
+| False faces in photos without people | 0 of 15 |
+| Cut-off faces sent for review | 9 of 10 |
+| Several people flagged as such | 10 of 15 |
+| Portraits marked ready without review | 18 of 60, as many are taken at an angle, tightly framed or small |
+| Eye position error, as a share of the distance between the eyes | Median 5.4%, 90% below 10.8% |
+| Eye tilt after cropping | Median 1.0°, 90% below 2.8° (before: 4.1° and 20.4°) |
+| Distance of the eyes from the preset's eye line, as a share of the output height | Median 1.7%, 90% below 5.8% |
+| Known rotations of 10° to 180° | 12 of 12 found, 90% within 0.9° |
+| Blurred by 1% of the shorter side | 12 of 12 flagged |
+| Darkened to a quarter, or overexposed | 12 of 12 found |
+| Time per photo | Median 150 to 180 ms on a 2-core PC, without download time |
+| Peak memory at 65 megapixels | JPEG 80 to 260 MB, PNG 360 MB, transparent PNG 620 MB |
+
+Eye errors exclude photos already flagged for review as uncertain, turned or tilted. Including them, 90% are below 15.2%. The human boxes are themselves only approximate. Memory was measured by hand, not by the tests.
+
+Known weaknesses:
+
+- **Several people:** 5 of 15 photos were not flagged as such, mostly because a face was turned away or covered. All five were still sent for review for another reason.
+- **Covered faces** (masks, hands, instruments) may not be found, or have misplaced points.
+- **Crown:** estimated from the eyes and chin, so tall hair or a hat can reach the top edge.
+- **The thresholds were chosen with the same photos** that measure them, so expect somewhat worse results on others. The set has few phone selfies and is not balanced by skin tone or age. Test with your own typical photos before release.
+
+Not present yet: end-to-end browser tests (`tests/e2e`).

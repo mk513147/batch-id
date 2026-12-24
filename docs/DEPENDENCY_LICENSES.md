@@ -17,6 +17,9 @@ Direct dependencies, checked on 2026-12-24 against npm and PyPI. `npm audit` rep
 | zod | 4.6.7 | MIT | Validation |
 | asyncpg | 0.32.0 | Apache-2.0 | PostgreSQL client for the image worker |
 | boto3 | 1.45.8 | Apache-2.0 | S3 client the image worker uses to reach R2 |
+| opencv-python-headless | 5.1.0.95 | Apache-2.0; bundles FFmpeg, LGPL-2.1 | Running the face models |
+| numpy | 2.5.5 | BSD-3-Clause and other permissive licences | Calculations on pixels |
+| pillow | 13.0.0 | MIT-CMU | Decoding photos |
 
 boto3 brings in botocore, s3transfer and tzdata (Apache-2.0), jmespath and urllib3 (MIT) and python-dateutil (BSD-3-Clause). The OSV database listed no known vulnerabilities for these versions.
 
@@ -50,6 +53,20 @@ All are development tools and are not shipped with the application.
 | @speed-highlight/core | CC0-1.0 | Wrangler |
 | tslib | 0BSD | Build tools |
 
-## Approved but not installed
+## Notes on the image packages
 
-MediaPipe, OpenCV, Pillow, NumPy and others from the architecture review are added in the stage that uses them. MediaPipe's BlazeFace and Face Mesh V2 model cards state Apache-2.0; its expression model still needs checking.
+- **FFmpeg (LGPL-2.1)** is a separate library inside every OpenCV package. This application never loads video. The LGPL allows this use. If the image worker is ever given to others, include its licence text, which ships with the package.
+- **The headless OpenCV package** is used because the ordinary Linux packages also bundle Qt (LGPL-3.0), for windows this application does not have.
+- **Pillow 13.0.0** has an open advisory. See [SECURITY.md](SECURITY.md).
+- **The MediaPipe package is not used.** It sends usage data to Google with no documented way to turn that off. Its models are used without it.
+
+## Face models
+
+Downloaded by `npm run worker:setup` from Google's `litert-community` pages on Hugging Face and checked against the checksums in `services/worker/src/batchid_worker/vision/models.py`. Not committed to Git.
+
+| Model | Licence | Purpose |
+|---|---|---|
+| MediaPipe BlazeFace, full range | Apache-2.0 | Finding faces |
+| MediaPipe Face Mesh V2, from the Face Landmarker bundle | Apache-2.0 | Eyes, chin and head angles |
+
+The bundle's expression model is not kept. Neither model identifies people.

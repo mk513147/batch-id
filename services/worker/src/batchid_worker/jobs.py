@@ -17,6 +17,8 @@ class LeaseLost(Exception):
 class Job:
     id: UUID
     batch_id: UUID
+    # Set for jobs about one photo.
+    image_id: UUID | None
     kind: str
     payload: dict[str, Any]
     # Also identifies this claim: a worker that lost its lease has an older number.
@@ -34,7 +36,7 @@ async def claim_job(db: Connection, kinds: list[str]) -> Job | None:
           WHERE kind = ANY($1) AND ((status = 'queued' AND run_after <= now())
             OR (status = 'running' AND lease_expires_at <= now()))
           ORDER BY run_after LIMIT 1 FOR UPDATE SKIP LOCKED)
-        RETURNING id, batch_id, kind, payload, attempts, max_attempts
+        RETURNING id, batch_id, image_id, kind, payload, attempts, max_attempts
         """,
         kinds,
     )

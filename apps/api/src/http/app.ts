@@ -10,7 +10,7 @@ import { authRoutes } from '../modules/auth/routes.ts';
 import { createAuthenticated, createCurrentSessionReader, createSessionReader } from '../modules/auth/session.ts';
 import { createSupabaseAuth } from '../modules/auth/supabase-auth.ts';
 import { createUploadReceiver } from '../modules/batches/receive-upload.ts';
-import { batchRoutes, type UploadBody } from '../modules/batches/routes.ts';
+import { batchRoutes, presetRoutes, type UploadBody } from '../modules/batches/routes.ts';
 import { healthRoutes } from '../modules/health/routes.ts';
 import type { ObjectStorage } from '../storage/object-storage.ts';
 import { errorHandler, notFound, requestContext, requireTrustedOrigin } from './middleware.ts';
@@ -52,6 +52,7 @@ export function createApp(deps: AppDependencies): Express {
   app.use('/api/auth', authRoutes({ auth, cookies, requireSession, limiter: authLimiter, logger, webOrigin: env.WEB_ORIGIN }));
   app.use('/api/plans', planRoutes(useDatabase));
   app.use('/api/account', accountRoutes(authenticated));
+  app.use('/api/presets', presetRoutes(authenticated));
   app.use(
     '/api/batches',
     batchRoutes({
