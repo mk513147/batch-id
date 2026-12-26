@@ -1,0 +1,7 @@
+{
+  "name": "browser-vision-prototype",
+  "private": true,
+  "license": "UNLICENSED",
+  "type": "module",
+  "dependencies": { "@litertjs/core": "2.6.0" }
+}
