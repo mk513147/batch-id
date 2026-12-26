@@ -1,7 +1,7 @@
 import type { Batch, Upload } from '@batch-id/contracts';
 import { useQueryClient } from '@tanstack/react-query';
-import { useEffect, useState, useSyncExternalStore } from 'react';
-import { useBlocker } from 'react-router';
+import { useState, useSyncExternalStore } from 'react';
+import { useLeaveGuard } from '../../lib/use-leave-guard.ts';
 import { accountQuery } from '../account/account-api.ts';
 import { sendFile } from './send-file.ts';
 import { batchQuery, cancelUpload } from './upload-api.ts';
@@ -39,23 +39,16 @@ export function useUploadQueue(batchId: string) {
   const items = useSyncExternalStore(queue.subscribe, queue.getItems);
   const active = items.some((item) => item.status === 'waiting' || item.status === 'uploading');
 
-  useEffect(() => {
-    if (!active) return;
-    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
-    window.addEventListener('beforeunload', warn);
-    return () => window.removeEventListener('beforeunload', warn);
-  }, [active]);
-
-  const blocker = useBlocker(active);
-  useEffect(() => {
-    if (blocker.state !== 'blocked') return;
-    if (window.confirm('Files are still uploading. Leave this page and cancel them?')) {
-      void queue.cancelAll();
-      blocker.proceed();
-    } else {
-      blocker.reset();
-    }
-  }, [blocker, queue]);
+  useLeaveGuard(
+    active,
+    {
+      title: 'Leave while files are uploading?',
+      text: 'The files that have not finished will be cancelled. Those already uploaded stay in the batch.',
+      yes: 'Leave and cancel',
+      no: 'Stay here',
+    },
+    () => void queue.cancelAll(),
+  );
 
   return { queue, items };
 }

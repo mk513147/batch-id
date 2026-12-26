@@ -11,7 +11,7 @@ interface DownloadLinkProps {
 }
 
 /** Downloads a private file. A download cannot renew an expired session, so that happens first. */
-export function DownloadLink({ href, label, className = 'text-blue-700 underline', children }: DownloadLinkProps) {
+export function DownloadLink({ href, label, className = 'text-link', children }: DownloadLinkProps) {
   const queryClient = useQueryClient();
   const start = useMutation({
     mutationFn: async () => {

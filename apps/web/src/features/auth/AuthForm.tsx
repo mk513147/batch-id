@@ -13,7 +13,7 @@ interface AuthFormProps {
 export function AuthForm({ submitLabel, pending, error, onSubmit, children }: AuthFormProps) {
   return (
     <form
-      className="mt-6 space-y-4"
+      className="mt-8 space-y-5"
       onSubmit={(event) => {
         event.preventDefault();
         const data = new FormData(event.currentTarget);

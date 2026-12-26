@@ -14,9 +14,11 @@ import { HomePage } from '../features/home/HomePage.tsx';
 import { EditorPage } from '../features/photos/EditorPage.tsx';
 import { AccountLayout } from './AccountLayout.tsx';
 import { AuthLayout } from './AuthLayout.tsx';
+import { RootLayout } from './RootLayout.tsx';
 
 export const routes: RouteObject[] = [
   {
+    element: <RootLayout />,
     errorElement: <MessagePage title="Something went wrong" message="Reload the page to try again." />,
     children: [
       { path: '/', element: <HomePage /> },

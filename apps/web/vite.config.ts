@@ -19,7 +19,7 @@ export default defineConfig({
         start_url: '/dashboard',
         display: 'standalone',
         background_color: '#ffffff',
-        theme_color: '#1d4ed8',
+        theme_color: '#2743e3',
         icons: [
           { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' },
           { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png' },
@@ -29,12 +29,17 @@ export default defineConfig({
       workbox: {
         // Only the application itself is cached. There are no rules for /api, so photographs and account
         // data always come from the network and are never kept by the service worker.
+        globPatterns: ['**/*.{js,css,html}', '**/hanken-grotesk-latin-wght-normal-*.woff2'],
         navigateFallback: '/index.html',
         navigateFallbackDenylist: [/^\/api\//],
         cleanupOutdatedCaches: true,
       },
     }),
   ],
+  build: {
+    // Small fonts would otherwise be put into the CSS, where the Content-Security-Policy blocks them.
+    assetsInlineLimit: (file) => (file.endsWith('.woff2') ? false : undefined),
+  },
   server: {
     port: 5173,
     strictPort: true,

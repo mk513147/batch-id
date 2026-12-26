@@ -15,9 +15,9 @@ export function toPixels(length: number, unit: Unit, dpi: number): number {
 
 function Field({ label, ...props }: { label: string } & ComponentProps<'input'>) {
   return (
-    <label className="block">
+    <label className="block font-semibold">
       {label}
-      <input required className="mt-1 block w-full rounded-md border border-slate-400 px-3 py-2" {...props} />
+      <input required className="field mt-1.5 font-normal" {...props} />
     </label>
   );
 }
@@ -60,13 +60,13 @@ export function CustomSizeForm({ onCreated }: { onCreated: (preset: Preset) => v
       }}
     >
       <Field label="Name, for example Student ID" name="name" maxLength={80} />
-      <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+      <div className="grid grid-cols-2 items-end gap-4">
         <Field label="Width" name="width" {...SIZE_FIELD} />
         <Field label="Height" name="height" {...SIZE_FIELD} />
-        <label className="block">
+        <label className="block font-semibold">
           Unit
           <select
-            className="mt-1 block w-full rounded-md border border-slate-400 bg-white px-3 py-2"
+            className="field mt-1.5 font-normal"
             value={unit}
             onChange={(event) => setUnit(event.target.value as Unit)}
           >
@@ -81,11 +81,11 @@ export function CustomSizeForm({ onCreated }: { onCreated: (preset: Preset) => v
         <Field label="Eyes, % from top" name="eyeLine" {...PERCENT_FIELD} defaultValue={42} />
         <Field label="Head height, %" name="headHeight" {...PERCENT_FIELD} defaultValue={60} />
       </div>
-      <p className="text-slate-600">Head height is from the chin to the top of the head. Both are shares of the photo&apos;s height.</p>
+      <p className="text-sm text-graphite">Head height is from the chin to the top of the head. Both are shares of the photo&apos;s height.</p>
       <Button type="submit" disabled={create.isPending}>
         Add size
       </Button>
-      {problem && <p role="alert" className="text-red-800">{problem}</p>}
+      {problem && <p role="alert" className="font-medium text-red-800">{problem}</p>}
       {create.error && <ErrorNotice error={create.error} />}
     </form>
   );

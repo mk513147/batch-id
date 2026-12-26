@@ -1,11 +1,21 @@
 import type { Account, Batch, Photo, Plan, Preset } from '@batch-id/contracts';
 import { QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { StrictMode } from 'react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
-import { vi } from 'vitest';
+import { expect, vi } from 'vitest';
 import { createQueryClient } from '../src/app/query-client.ts';
 import { routes } from '../src/app/routes.tsx';
+
+// jsdom has no modal dialogs and cannot scroll.
+HTMLDialogElement.prototype.showModal = function () {
+  this.setAttribute('open', '');
+};
+HTMLDialogElement.prototype.close = function () {
+  this.removeAttribute('open');
+};
+
+window.scrollTo = () => undefined;
 
 export const plan = (id: string, overrides: Partial<Plan> = {}): Plan => ({
   id,
@@ -91,3 +101,8 @@ export function renderAt(path: string) {
 export const type = (label: string, value: string) =>
   fireEvent.change(screen.getByLabelText(label), { target: { value } });
 export const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+/** Answers the question in the open dialog with the button of this name. */
+export const answer = async (name: string) => {
+  fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+};

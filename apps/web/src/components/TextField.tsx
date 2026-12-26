@@ -1,4 +1,4 @@
-import type { ComponentProps } from 'react';
+import { useState, type ComponentProps } from 'react';
 
 interface TextFieldProps extends ComponentProps<'input'> {
   label: string;
@@ -6,23 +6,39 @@ interface TextFieldProps extends ComponentProps<'input'> {
   hint?: string;
 }
 
-export function TextField({ label, name, hint, ...props }: TextFieldProps) {
+/** A labelled input. Passwords can be shown, which saves many failed attempts on phones. */
+export function TextField({ label, name, hint, type, ...props }: TextFieldProps) {
   const hintId = hint ? `${name}-hint` : undefined;
+  const [shown, setShown] = useState(false);
+  const secret = type === 'password';
   return (
     <div>
-      <label htmlFor={name} className="block font-medium">
+      <label htmlFor={name} className="block font-semibold">
         {label}
       </label>
-      <input
-        id={name}
-        name={name}
-        required
-        aria-describedby={hintId}
-        className="mt-1 w-full rounded-md border border-slate-400 px-3 py-2"
-        {...props}
-      />
+      <div className="relative mt-2">
+        <input
+          id={name}
+          name={name}
+          type={secret && shown ? 'text' : type}
+          required
+          aria-describedby={hintId}
+          className={`field ${secret ? 'pr-16' : ''}`}
+          {...props}
+        />
+        {secret && (
+          <button
+            type="button"
+            aria-controls={name}
+            className="absolute inset-y-0 right-0 rounded-control px-3.5 text-sm font-semibold text-graphite hover:text-ink"
+            onClick={() => setShown(!shown)}
+          >
+            {shown ? 'Hide' : 'Show'}
+          </button>
+        )}
+      </div>
       {hint && (
-        <p id={hintId} className="mt-1 text-sm text-slate-600">
+        <p id={hintId} className="mt-2 text-sm text-graphite">
           {hint}
         </p>
       )}

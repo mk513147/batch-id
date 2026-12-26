@@ -1,5 +1,7 @@
 import type { Upload } from '@batch-id/contracts';
 import type { ReactNode } from 'react';
+import { Icon } from '../../components/Icon.tsx';
+import { Meter } from '../../components/Meter.tsx';
 import { REJECTION_TEXT } from './rejections.ts';
 import type { QueueItem } from './upload-queue.ts';
 
@@ -10,8 +12,8 @@ interface RowProps {
 
 function Row({ name, children }: RowProps) {
   return (
-    <li className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3">
-      <span className="min-w-0 grow basis-48 break-all">{name}</span>
+    <li className="flex min-h-14 animate-enter flex-wrap items-center gap-x-4 gap-y-1 border-b border-line py-2">
+      <span className="min-w-0 grow basis-48 font-medium break-all">{name}</span>
       {children}
     </li>
   );
@@ -19,7 +21,7 @@ function Row({ name, children }: RowProps) {
 
 function RowButton({ action, name, onClick }: { action: string; name: string; onClick: () => void }) {
   return (
-    <button type="button" className="text-blue-700 underline" aria-label={`${action} ${name}`} onClick={onClick}>
+    <button type="button" className="text-link min-h-11" aria-label={`${action} ${name}`} onClick={onClick}>
       {action}
     </button>
   );
@@ -48,12 +50,12 @@ function QueueRow({ item, onRetry, onCancel }: { item: QueueItem; onRetry: () =>
   return (
     <Row name={item.name}>
       {item.status === 'waiting' ? (
-        <span className="text-slate-600">Waiting</span>
+        <span className="text-graphite">Waiting</span>
       ) : item.progress === 1 ? (
-        <span className="text-slate-600">Checking…</span>
+        <span className="text-graphite">Checking…</span>
       ) : (
         <>
-          <progress className="h-2 w-32 accent-blue-700" aria-label={`Uploading ${item.name}`} value={item.progress} max={1} />
+          <Meter label={`Uploading ${item.name}`} value={item.progress} max={1} className="w-32" />
           <span className="w-10 text-right tabular-nums">{Math.floor(item.progress * 100)}%</span>
         </>
       )}
@@ -68,8 +70,9 @@ function UploadRow({ upload, onRemove }: { upload: Upload; onRemove: () => void 
     <>
       <Row name={upload.name}>
         {status === 'accepted' && (
-          <span className="text-green-800">
-            {kind === 'photo' ? 'Uploaded' : `${acceptedCount} ${acceptedCount === 1 ? 'photo' : 'photos'} added`}
+          <span className="flex animate-pop items-center gap-1.5 text-green-800">
+            <Icon name="check" className="size-4" />
+            <span>{kind === 'photo' ? 'Uploaded' : `${acceptedCount} ${acceptedCount === 1 ? 'photo' : 'photos'} added`}</span>
           </span>
         )}
         {status === 'extracting' && <span role="status">Opening ZIP file…</span>}
@@ -82,12 +85,12 @@ function UploadRow({ upload, onRemove }: { upload: Upload; onRemove: () => void 
         )}
       </Row>
       {rejectedFiles.length > 0 && (
-        <li className="px-4 pb-3">
-          <details>
-            <summary className="cursor-pointer text-red-800">
+        <li className="border-b border-line">
+          <details className="disclosure">
+            <summary className="text-red-800">
               {rejectedFiles.length} {rejectedFiles.length === 1 ? 'file' : 'files'} in this ZIP not added
             </summary>
-            <ul className="mt-2 space-y-1 text-sm">
+            <ul className="space-y-1 pb-4 text-sm">
               {rejectedFiles.map((file, index) => (
                 <li key={index} className="break-all">
                   {file.name}: {REJECTION_TEXT[file.reason]}
@@ -115,7 +118,7 @@ export function UploadList({ items, uploads, onRetry, onCancel, onRemove }: Uplo
   const recorded = uploads.filter((upload) => !queued.has(upload.key));
   if (items.length + recorded.length === 0) return null;
   return (
-    <ul aria-label="Files" className="divide-y divide-slate-200 rounded-lg border border-slate-300">
+    <ul aria-label="Files" className="border-t border-line">
       {recorded.map((upload) => (
         <UploadRow key={upload.key} upload={upload} onRemove={() => onRemove(upload.key)} />
       ))}

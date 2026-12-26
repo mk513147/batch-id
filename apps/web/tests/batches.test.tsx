@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-libra
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { formatTimeLeft } from '../src/lib/format.ts';
 import { watchForInstallOffer } from '../src/features/pwa/install.ts';
-import { account, batchOf, click, photoOf, PRESETS, renderAt, signedOut, stubApi, type } from './support.tsx';
+import { account, answer, batchOf, click, photoOf, PRESETS, renderAt, signedOut, stubApi, type } from './support.tsx';
 
 afterEach(() => {
   cleanup();
@@ -90,12 +90,12 @@ describe('deleting a batch', () => {
       [`GET ${path}`]: { data: batch },
       [`DELETE ${path}`]: { data: { ...batch, status: 'deleting', photos: [] } },
     }) };
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
     renderAt(`/batches/${batch.id}`);
     fireEvent.click(await screen.findByRole('button', { name: 'Delete now' }));
+    await answer('Keep them');
     expect(calls.some((call) => call.route.startsWith('DELETE'))).toBe(false);
-    confirm.mockReturnValue(true);
     click('Delete now');
+    await answer('Delete photos');
     expect(await screen.findByRole('heading', { name: 'This batch is being deleted' })).toBeTruthy();
     expect(screen.queryByText('me.jpg')).toBeNull();
     expect(screen.queryByRole('heading', { name: 'This batch was deleted' })).toBeNull();
@@ -109,9 +109,9 @@ describe('deleting a batch', () => {
       [`GET /api/batches/${batch.id}`]: { data: batch },
       [`DELETE /api/batches/${batch.id}`]: { status: 503, code: 'SERVICE_UNAVAILABLE', message: 'Try again later.' },
     });
-    vi.spyOn(window, 'confirm').mockReturnValue(true);
     renderAt(`/batches/${batch.id}`);
     fireEvent.click(await screen.findByRole('button', { name: 'Delete now' }));
+    await answer('Delete photos');
     expect((await screen.findByRole('alert')).textContent).toContain('Try again later.');
     expect(screen.getByText('me.jpg')).toBeTruthy();
   });

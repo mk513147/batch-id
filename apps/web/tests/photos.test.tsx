@@ -2,7 +2,7 @@ import type { Batch, CropEdit, Photo } from '@batch-id/contracts';
 import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { toPixels } from '../src/features/photos/CustomSizeForm.tsx';
-import { account, batchOf, click, photoOf, plan, PRESETS, renderAt, stubApi, type, type Reply } from './support.tsx';
+import { account, answer, batchOf, click, photoOf, plan, PRESETS, renderAt, stubApi, type, type Reply } from './support.tsx';
 
 const FRAME_HEIGHT = 500;
 beforeEach(() => {
@@ -19,7 +19,6 @@ afterEach(() => {
 type Replies = Record<string, Reply | (() => Reply)>;
 const batchPath = (batch: Batch) => `/api/batches/${batch.id}`;
 const photoPath = (batch: Batch, photo: Photo) => `${batchPath(batch)}/photos/${photo.id}`;
-const answer = (yes: boolean) => vi.spyOn(window, 'confirm').mockReturnValue(yes);
 
 function open(path: string, batch: Batch, replies: Replies = {}) {
   const calls = stubApi({
@@ -172,12 +171,12 @@ describe('crop editor', () => {
       [`POST ${photoPath(batch, photos[0]!)}/apply-to-all`]: { status: 409, code: 'BATCH_NOT_READY', message: 'Photos are still being processed.' },
     }));
     const route = `POST ${photoPath(batch, photos[0]!)}/apply-to-all`;
-    const confirm = answer(false);
     click('Apply to all photos');
+    await answer('Cancel');
     expect(sent(route)).toHaveLength(0);
-    confirm.mockReturnValue(true);
     fireEvent.keyDown(stage, { key: 'ArrowUp' });
     click('Apply to all photos');
+    await answer('Replace their crops');
     expect((await screen.findByRole('alert')).textContent).toContain('Photos are still being processed.');
     expect(sent(`PUT ${photoPath(batch, photos[0]!)}/crop`)).toHaveLength(1);
   });
@@ -185,16 +184,15 @@ describe('crop editor', () => {
   it('asks before losing changes', async () => {
     const photos = [photoOf(), photoOf({ name: 'second.jpg' })];
     const { stage } = await openEditor(photos);
-    const confirm = answer(false);
     const reload = () => window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
     expect(reload()).toBe(true);
     fireEvent.keyDown(stage, { key: '+' });
     expect(reload()).toBe(false);
     fireEvent.click(screen.getByRole('link', { name: 'Next' }));
-    await waitFor(() => expect(confirm).toHaveBeenCalledTimes(1));
+    await answer('Keep editing');
     expect(screen.getByRole('heading', { name: 'me.jpg' })).toBeTruthy();
-    confirm.mockReturnValue(true);
     fireEvent.click(screen.getByRole('link', { name: 'Next' }));
+    await answer('Leave without saving');
     expect(await screen.findByRole('heading', { name: 'second.jpg' })).toBeTruthy();
   });
 

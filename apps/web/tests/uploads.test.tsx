@@ -1,7 +1,7 @@
 import type { Batch, Photo, Upload } from '@batch-id/contracts';
 import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { account, batchOf, click, photoOf, PRESETS, renderAt, stubApi } from './support.tsx';
+import { account, answer, batchOf, click, photoOf, PRESETS, renderAt, stubApi } from './support.tsx';
 
 afterEach(() => {
   cleanup();
@@ -144,11 +144,8 @@ describe('batch page', () => {
     const { sent, router } = await openBatch();
     choose(photo('me.jpg'));
     await waitFor(() => expect(sent).toHaveLength(1));
-    const confirm = vi.fn(() => false);
-    vi.stubGlobal('confirm', confirm);
-    window.confirm = confirm;
     fireEvent.click(screen.getByRole('link', { name: 'Plans' }));
-    await waitFor(() => expect(confirm).toHaveBeenCalled());
+    await answer('Stay here');
     expect(router.state.location.pathname).toBe(`/batches/${BATCH}`);
     expect(screen.getByText('me.jpg')).toBeTruthy();
   });

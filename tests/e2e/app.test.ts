@@ -34,7 +34,6 @@ beforeAll(async () => {
     if (message.text().includes('Content Security Policy')) problems.push(message.text());
   });
   page = await context.newPage();
-  page.on('dialog', (dialog) => void dialog.accept());
 });
 afterAll(async () => {
   await browser?.close();
@@ -211,6 +210,7 @@ it('deletes every file before it says so', async () => {
   for (const { key } of rows) expect(await system.fileExists(key)).toBe(true);
   await page.goto(ORIGIN + batchPath);
   await button('Delete now').click();
+  await button('Delete photos').click();
   await see('This batch was deleted', 40_000);
   for (const { key } of rows) expect(await system.fileExists(key)).toBe(false);
   const left = await db.query('SELECT 1 FROM app.images WHERE batch_id = $1', [batchId]);

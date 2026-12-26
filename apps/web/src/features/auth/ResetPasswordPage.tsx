@@ -11,7 +11,7 @@ export function ResetPasswordPage() {
 
   return (
     <EmailLink flow="recovery" fallback={{ text: 'Request a new link', to: '/forgot-password' }}>
-      <h1 className="text-2xl font-semibold">Set a new password</h1>
+      <h1 className="text-title font-bold">Set a new password</h1>
       <AuthForm
         submitLabel="Save password"
         pending={mutation.isPending}

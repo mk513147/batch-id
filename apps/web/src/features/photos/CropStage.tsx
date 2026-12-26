@@ -9,6 +9,7 @@ import {
   type Size,
 } from '@batch-id/contracts';
 import { useEffect, useRef, type KeyboardEvent, type PointerEvent } from 'react';
+import { CropMarks } from '../../components/CropMarks.tsx';
 import { PhotoImage } from './PhotoImage.tsx';
 
 const MAX_ZOOM = 20;
@@ -28,9 +29,9 @@ function Guide({ preset }: { preset: Preset }) {
   const crown = preset.eyeLine - preset.headHeight * EYES_FROM_CROWN;
   return (
     <>
-      <div className="absolute inset-x-0 border-t border-dashed border-yellow-300" style={{ top: `${preset.eyeLine * 100}%` }} />
+      <div className="absolute inset-x-0 border-t border-dashed border-butter" style={{ top: `${preset.eyeLine * 100}%` }} />
       <div
-        className="absolute left-1/2 aspect-3/4 -translate-x-1/2 rounded-[50%] border border-dashed border-yellow-300"
+        className="absolute left-1/2 aspect-3/4 -translate-x-1/2 rounded-[50%] border border-dashed border-butter"
         style={{ top: `${crown * 100}%`, height: `${preset.headHeight * 100}%` }}
       />
     </>
@@ -118,7 +119,7 @@ export function CropStage({ src, name, size, crop, preset, showGuide, onEdit }: 
       role="application"
       aria-label={`Position ${name}. Use the arrow keys to move the photo and plus or minus to zoom.`}
       tabIndex={0}
-      className="grid h-[min(70vh,36rem)] cursor-grab touch-none place-items-center overflow-hidden rounded-lg bg-slate-200 active:cursor-grabbing"
+      className="grid h-(--stage) cursor-grab [--stage:min(48vh,36rem)] lg:[--stage:min(70vh,36rem)] touch-none place-items-center overflow-hidden rounded-panel bg-studio active:cursor-grabbing"
       onKeyDown={press}
       onPointerDown={(event) => {
         event.currentTarget.setPointerCapture(event.pointerId);
@@ -132,11 +133,12 @@ export function CropStage({ src, name, size, crop, preset, showGuide, onEdit }: 
       <div
         ref={frame}
         className="@container-size relative"
-        style={{ aspectRatio: preset.width / preset.height, width: `min(80%, ${(preset.width / preset.height) * 0.8} * min(70vh, 36rem))` }}
+        style={{ aspectRatio: preset.width / preset.height, width: `min(80%, ${(preset.width / preset.height) * 0.8} * var(--stage))` }}
       >
         <PhotoImage src={src} alt={name} size={size} crop={crop} />
-        <div className="pointer-events-none absolute inset-0 outline-2 outline-white [box-shadow:0_0_0_100vmax_rgb(15_23_42/0.65)]">
+        <div className="pointer-events-none absolute inset-0 outline-1 outline-white/70 [box-shadow:0_0_0_100vmax_rgb(27_30_38/0.72)]">
           {showGuide && <Guide preset={preset} />}
+          <CropMarks className="text-white" />
         </div>
       </div>
     </div>

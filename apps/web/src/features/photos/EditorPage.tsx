@@ -11,37 +11,58 @@ import {
   type Size,
 } from '@batch-id/contracts';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { useCallback, useEffect, useState } from 'react';
-import { Link, useBlocker, useNavigate, useParams } from 'react-router';
+import { useCallback, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router';
 import { Button } from '../../components/Button.tsx';
 import { ErrorNotice } from '../../components/ErrorNotice.tsx';
+import { Icon, type IconName } from '../../components/Icon.tsx';
+import { Loading } from '../../components/Loading.tsx';
+import { Toggle } from '../../components/Toggle.tsx';
+import { confirm } from '../../lib/confirm.ts';
+import { useLeaveGuard } from '../../lib/use-leave-guard.ts';
 import { batchQuery } from '../uploads/upload-api.ts';
 import { useSetBatch } from '../uploads/use-set-batch.ts';
 import { CropStage, zoomCrop } from './CropStage.tsx';
+import { Filmstrip } from './Filmstrip.tsx';
 import { alignPhoto, applyToAll, photoFile, resetCrop, saveCrop, skipPhoto, withPhoto } from './photo-api.ts';
 import { TOO_FEW_PIXELS, warnings } from './photo-status.ts';
+import { millimetres } from './SizePreview.tsx';
 
 export function EditorPage() {
   const { batchId = '', photoId = '' } = useParams();
   const { data: batch, error } = useQuery(batchQuery(batchId));
-  if (!batch) return error ? <ErrorNotice error={error} /> : <p role="status">Loading…</p>;
+  if (!batch) return error ? <ErrorNotice error={error} /> : <Loading>Loading…</Loading>;
   const index = batch.photos.findIndex((photo) => photo.id === photoId);
   const photo = batch.photos[index];
   if (!photo) return <p>This photo does not exist.</p>;
 
   const neighbour = (offset: number, label: string) => {
     const other = batch.photos[index + offset];
-    return other && <Link className="text-blue-700 underline" to={`/batches/${batchId}/photos/${other.id}`}>{label}</Link>;
+    return (
+      other && (
+        <Link className="text-link inline-flex min-h-11 items-center" to={`/batches/${batchId}/photos/${other.id}`}>
+          {label}
+        </Link>
+      )
+    );
   };
   return (
-    <div className="space-y-4">
-      <nav aria-label="Photos" className="flex flex-wrap items-center gap-x-6 gap-y-1">
-        <Link className="text-blue-700 underline" to={`/batches/${batchId}`}>All photos</Link>
-        <span>{index + 1} of {batch.photos.length}</span>
-        {neighbour(-1, 'Previous')}
-        {neighbour(1, 'Next')}
+    <div className="space-y-5">
+      <nav aria-label="Photos" className="space-y-2">
+        <div className="flex flex-wrap items-center gap-x-6">
+          <Link className="group inline-flex min-h-11 items-center gap-2 font-semibold hover:text-cobalt" to={`/batches/${batchId}`}>
+            <Icon name="back" className="size-5 transition-transform duration-200 ease-snap group-hover:-translate-x-1" />
+            All photos
+          </Link>
+          <span className="ml-auto text-graphite tabular-nums">
+            {index + 1} of {batch.photos.length}
+          </span>
+          {neighbour(-1, 'Previous')}
+          {neighbour(1, 'Next')}
+        </div>
+        <Filmstrip batch={batch} currentId={photo.id} />
       </nav>
-      <h1 className="text-2xl font-semibold break-all">{photo.name}</h1>
+      <h1 className="text-3xl leading-tight font-bold tracking-tight break-all">{photo.name}</h1>
       {error && <ErrorNotice error={error} />}
       <EditorBody batch={batch} photo={photo} />
     </div>
@@ -49,7 +70,7 @@ export function EditorPage() {
 }
 
 function EditorBody({ batch, photo }: { batch: Batch; photo: Photo }) {
-  if (photo.status === 'processing') return <p role="status">Looking for the face…</p>;
+  if (photo.status === 'processing') return <Loading className="py-10 text-lg">Looking for the face…</Loading>;
   if (!photo.crop || !photo.size || !batch.preset) return <p>This file could not be processed.</p>;
   if (photo.status === 'skipped') return <SkippedPhoto batchId={batch.id} photo={photo} />;
   return <Editor key={`${photo.id} ${batch.preset.id}`} batch={batch} photo={photo} size={photo.size} saved={photo.crop} preset={batch.preset} />;
@@ -139,20 +160,12 @@ function Editor({ batch, photo, size, saved, preset }: EditorProps) {
   };
   const save = async () => accept(await saveCrop(batch.id, photo.id, crop));
 
-  useEffect(() => {
-    if (!changed) return;
-    // Asks before the page is reloaded or closed.
-    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
-    window.addEventListener('beforeunload', warn);
-    return () => window.removeEventListener('beforeunload', warn);
-  }, [changed]);
-
-  const blocker = useBlocker(changed && !busy);
-  useEffect(() => {
-    if (blocker.state !== 'blocked') return;
-    if (window.confirm('Leave without saving your changes to this photo?')) blocker.proceed();
-    else blocker.reset();
-  }, [blocker]);
+  useLeaveGuard(changed && !busy, {
+    title: 'Leave without saving?',
+    text: 'Your changes to this photo will be lost.',
+    yes: 'Leave without saving',
+    no: 'Keep editing',
+  });
 
   const saveAndContinue = () =>
     run(async () => {
@@ -160,10 +173,13 @@ function Editor({ batch, photo, size, saved, preset }: EditorProps) {
       const next = nextToCheck(batch, photo);
       await navigate(next ? `/batches/${batch.id}/photos/${next.id}` : `/batches/${batch.id}`);
     });
-  const copyToOthers = () => {
-    const question =
-      'Give every other photo with a face the same head size, position and extra tilt? This replaces their current crops.';
-    if (!window.confirm(question)) return;
+  const copyToOthers = async () => {
+    const sure = await confirm({
+      title: 'Apply this crop to all photos?',
+      text: 'Every other photo with a face gets the same head size, position and extra tilt. This replaces their current crops.',
+      yes: 'Replace their crops',
+    });
+    if (!sure) return;
     run(async () => {
       if (changed) await save();
       await setBatch(await applyToAll(batch.id, photo.id));
@@ -179,116 +195,147 @@ function Editor({ batch, photo, size, saved, preset }: EditorProps) {
   const problems = warnings(photo).filter((problem) => problem !== TOO_FEW_PIXELS);
 
   return (
-    <div className="space-y-4">
-      {problems.length > 0 && <p className="text-amber-800">Check: {problems.join('. ')}</p>}
-      <CropStage
-        src={photoFile(batch.id, photo.id, 'preview')}
-        name={photo.name}
-        size={size}
-        crop={crop}
-        preset={preset}
-        showGuide={showGuide}
-        onEdit={edit}
-      />
-      <div className="grid gap-4 sm:grid-cols-2">
-        <label className="block">
-          Zoom
-          <input
-            type="range"
-            className="block w-full accent-blue-700"
-            min={0}
-            max={closest}
-            step={0.01}
-            value={zoom}
-            onChange={(event) => {
-              const height = largest / 2 ** Number(event.target.value);
-              edit((current) => ({ ...current, height }));
-            }}
-          />
-        </label>
-        <label className="block">
-          Tilt: {tilt.toFixed(1)}°
-          <input
-            type="range"
-            className="block w-full accent-blue-700"
-            min={-45}
-            max={45}
-            step={0.1}
-            value={tilt}
-            onChange={(event) => setAngle(quarter - Number(event.target.value))}
-          />
-        </label>
+    <div className="grid gap-x-8 gap-y-5 lg:grid-cols-12 lg:grid-rows-[auto_1fr]">
+      <div className="min-w-0 lg:col-span-8">
+        <CropStage
+          src={photoFile(batch.id, photo.id, 'preview')}
+          name={photo.name}
+          size={size}
+          crop={crop}
+          preset={preset}
+          showGuide={showGuide}
+          onEdit={edit}
+        />
       </div>
-      <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
-        <TextButton onClick={() => turnPhoto(-90)}>Turn left</TextButton>
-        <TextButton onClick={() => turnPhoto(90)}>Turn right</TextButton>
-        <label className="flex items-center gap-2">
-          <input type="checkbox" checked={showGuide} onChange={(event) => setShowGuide(event.target.checked)} />
+
+      <div className="min-w-0 space-y-5 lg:col-span-4 lg:row-span-2">
+        {problems.length > 0 && (
+          <p className="animate-enter rounded-control bg-butter px-4 py-3 font-semibold text-pretty">Check: {problems.join('. ')}</p>
+        )}
+        <div>
+          <label className="block font-semibold">
+            Zoom
+            <input
+              type="range"
+              className="slider"
+              min={0}
+              max={closest}
+              step={0.01}
+              value={zoom}
+              onChange={(event) => {
+                const height = largest / 2 ** Number(event.target.value);
+                edit((current) => ({ ...current, height }));
+              }}
+            />
+          </label>
+          <label className="mt-2 block font-semibold tabular-nums">
+            Tilt: {tilt.toFixed(1)}°
+            <input
+              type="range"
+              className="slider"
+              min={-45}
+              max={45}
+              step={0.1}
+              value={tilt}
+              onChange={(event) => setAngle(quarter - Number(event.target.value))}
+            />
+          </label>
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          <Button look="quiet" onClick={() => turnPhoto(-90)}>
+            <Icon name="turnLeft" />
+            Turn left
+          </Button>
+          <Button look="quiet" onClick={() => turnPhoto(90)}>
+            <Icon name="turnRight" />
+            Turn right
+          </Button>
+        </div>
+        <Toggle checked={showGuide} onChange={setShowGuide}>
           Show face guide
-        </label>
-      </div>
-      <PixelReport size={size} crop={crop} preset={preset} />
-      <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
-        <Button disabled={busy} onClick={saveAndContinue}>
+        </Toggle>
+        <Button className="w-full" disabled={busy} onClick={saveAndContinue}>
           {nextToCheck(batch, photo) ? 'Save and check next' : 'Save'}
         </Button>
-        <TextButton
-          disabled={busy || (!changed && !photo.edited)}
-          onClick={() => {
-            startFrom(saved);
-            if (photo.edited) run(async () => accept(await resetCrop(batch.id, photo.id)));
-          }}
-        >
-          Reset to automatic crop
-        </TextButton>
-        <TextButton
-          disabled={busy}
-          onClick={() => run(async () => savePhoto(await alignPhoto(batch.id, photo.id, crop)))}
-        >
-          Find the face in this frame
-        </TextButton>
-        {batch.photos.length > 1 && (
-          <TextButton disabled={busy || !photo.hasFace} onClick={copyToOthers}>
-            Apply to all photos
-          </TextButton>
-        )}
-        <TextButton
-          disabled={busy}
-          onClick={() => {
-            setWanted(saved);
-            run(async () => savePhoto(await skipPhoto(batch.id, photo.id, true)));
-          }}
-        >
-          Leave this photo out
-        </TextButton>
+        {action.error && <ErrorNotice error={action.error} />}
+        <div className="border-t border-line">
+          <ActionRow
+            icon="reset"
+            disabled={busy || (!changed && !photo.edited)}
+            onClick={() => {
+              startFrom(saved);
+              if (photo.edited) run(async () => accept(await resetCrop(batch.id, photo.id)));
+            }}
+          >
+            Reset to automatic crop
+          </ActionRow>
+          <ActionRow
+            icon="face"
+            disabled={busy}
+            onClick={() => run(async () => savePhoto(await alignPhoto(batch.id, photo.id, crop)))}
+          >
+            Find the face in this frame
+          </ActionRow>
+          {batch.photos.length > 1 && (
+            <ActionRow icon="copy" disabled={busy || !photo.hasFace} onClick={() => void copyToOthers()}>
+              Apply to all photos
+            </ActionRow>
+          )}
+          <ActionRow
+            icon="hide"
+            disabled={busy}
+            onClick={() => {
+              setWanted(saved);
+              run(async () => savePhoto(await skipPhoto(batch.id, photo.id, true)));
+            }}
+          >
+            Leave this photo out
+          </ActionRow>
+        </div>
       </div>
-      {action.error && <ErrorNotice error={action.error} />}
+
+      {/* Below the photo on wide screens, but after the controls on phones. */}
+      <div className="min-w-0 space-y-4 lg:col-span-8">
+        <p className="text-sm text-graphite">
+          Drag to move. Scroll or pinch to zoom.
+          <span className="pointer-coarse:hidden"> The arrow keys, + and − work too.</span>
+        </p>
+        <PixelReport size={size} crop={crop} preset={preset} />
+      </div>
     </div>
   );
 }
 
-function TextButton(props: { children: string; disabled?: boolean; onClick: () => void }) {
-  return <button type="button" className="text-blue-700 underline disabled:text-slate-500 disabled:no-underline" {...props} />;
+function ActionRow({ icon, children, ...button }: { icon: IconName; children: string; disabled?: boolean; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      className="flex min-h-12 w-full items-center gap-3 border-b border-line text-left font-semibold transition-colors duration-150 not-disabled:hover:text-cobalt disabled:cursor-not-allowed disabled:text-edge"
+      {...button}
+    >
+      <Icon name={icon} />
+      {children}
+    </button>
+  );
 }
 
 function PixelReport({ size, crop, preset }: { size: Size; crop: Crop; preset: Preset }) {
-  const millimetres = (pixels: number) => Math.round((pixels / preset.dpi) * 254) / 10;
   return (
-    <div className="space-y-1 text-slate-600">
+    <div className="space-y-2 text-sm text-graphite tabular-nums">
+      {!hasEnoughPixels(crop, preset) && (
+        <p className="animate-enter rounded-control bg-butter px-4 py-3 text-base font-medium text-ink">
+          This crop has fewer pixels than the final photo, so the result would be enlarged and look softer. Zoom out if you can,
+          or use a larger original.
+        </p>
+      )}
       <p>
         Original {size.width} × {size.height} pixels. This crop {Math.round(crop.width)} × {Math.round(crop.height)} pixels.
         Final photo {preset.width} × {preset.height} pixels.
       </p>
       <p>
-        It prints at {millimetres(preset.width)} × {millimetres(preset.height)} mm at {preset.dpi} DPI. DPI sets the printed size
-        and does not add detail.
+        It prints at {millimetres(preset.width, preset.dpi)} × {millimetres(preset.height, preset.dpi)} mm at {preset.dpi} DPI. DPI
+        sets the printed size and does not add detail.
       </p>
-      {!hasEnoughPixels(crop, preset) && (
-        <p className="text-amber-800">
-          This crop has fewer pixels than the final photo, so the result would be enlarged and look softer. Zoom out if you can,
-          or use a larger original.
-        </p>
-      )}
     </div>
   );
 }

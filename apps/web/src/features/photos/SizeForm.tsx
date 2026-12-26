@@ -3,10 +3,12 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Button } from '../../components/Button.tsx';
 import { ErrorNotice } from '../../components/ErrorNotice.tsx';
+import { Loading } from '../../components/Loading.tsx';
 import { batchQuery } from '../uploads/upload-api.ts';
 import { useSetBatch } from '../uploads/use-set-batch.ts';
 import { CustomSizeForm } from './CustomSizeForm.tsx';
 import { presetsQuery, removePreset } from './photo-api.ts';
+import { SizePreview } from './SizePreview.tsx';
 
 interface SizeFormProps {
   batchId: string;
@@ -38,24 +40,25 @@ export function SizeForm({ batchId, current, action, submitLabel, note, disabled
   });
 
   if (error) return <ErrorNotice error={error} />;
-  if (!presets || !preset) return <p role="status">Loading photo sizes…</p>;
+  if (!presets || !preset) return <Loading>Loading photo sizes…</Loading>;
   return (
-    <div className="space-y-4 rounded-lg border border-slate-300 p-4">
+    <div className="@container rounded-panel bg-mist p-5 sm:p-6">
       <form
-        className="space-y-4"
+        className="space-y-5"
         onSubmit={(event) => {
           event.preventDefault();
           submit.mutate(preset.id);
         }}
       >
+        <SizePreview preset={preset} />
         <div>
-          <label htmlFor="photo-size" className="block font-medium">
+          <label htmlFor="photo-size" className="block font-semibold">
             Photo size
           </label>
-          <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-2">
+          <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1">
             <select
               id="photo-size"
-              className="max-w-full rounded-md border border-slate-400 bg-white px-3 py-2"
+              className="field text-ellipsis"
               value={preset.id}
               onChange={(event) => setChosen(event.target.value)}
             >
@@ -66,21 +69,21 @@ export function SizeForm({ batchId, current, action, submitLabel, note, disabled
               ))}
             </select>
             {preset.own && (
-              <button type="button" className="text-blue-700 underline" disabled={remove.isPending} onClick={() => remove.mutate(preset.id)}>
+              <button type="button" className="text-link min-h-11" disabled={remove.isPending} onClick={() => remove.mutate(preset.id)}>
                 Remove this size
               </button>
             )}
           </div>
-          <p className="mt-1 text-slate-600">Check the size and rules with whoever asked for the photos.</p>
+          <p className="mt-2 text-graphite">Check the size and rules with whoever asked for the photos.</p>
         </div>
-        <Button type="submit" disabled={disabled || submit.isPending || preset.id === current?.id}>
+        <Button type="submit" className="w-full" disabled={disabled || submit.isPending || preset.id === current?.id}>
           {submitLabel}
         </Button>
-        <p className="text-slate-600">{note}</p>
+        <p className="text-sm text-graphite">{note}</p>
         {(submit.error ?? remove.error) && <ErrorNotice error={submit.error ?? remove.error} />}
       </form>
-      <details>
-        <summary className="cursor-pointer">Add your own size</summary>
+      <details className="disclosure mt-5 border-t border-line pt-2">
+        <summary>Add your own size</summary>
         <CustomSizeForm
           onCreated={(created) => {
             queryClient.setQueryData(presetsQuery.queryKey, (known) => [...(known ?? []), created]);

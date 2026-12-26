@@ -21,7 +21,7 @@ export function SignInPage() {
 
   return (
     <>
-      <h1 className="text-2xl font-semibold">Sign in</h1>
+      <h1 className="text-title font-bold">Sign in</h1>
       <AuthForm
         submitLabel="Sign in"
         pending={mutation.isPending}
@@ -31,11 +31,11 @@ export function SignInPage() {
         <EmailField />
         <TextField label="Password" name="password" type="password" autoComplete="current-password" />
       </AuthForm>
-      <p className="mt-4 flex justify-between">
-        <Link className="text-blue-700 underline" to="/sign-up">
+      <p className="mt-6 flex flex-wrap justify-between gap-x-6 gap-y-2">
+        <Link className="text-link" to="/sign-up">
           Create an account
         </Link>
-        <Link className="text-blue-700 underline" to="/forgot-password">
+        <Link className="text-link" to="/forgot-password">
           Forgot password?
         </Link>
       </p>

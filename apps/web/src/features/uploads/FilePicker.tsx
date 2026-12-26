@@ -1,5 +1,7 @@
 import { useRef, useState, type DragEvent } from 'react';
 import { Button } from '../../components/Button.tsx';
+import { CropMarks } from '../../components/CropMarks.tsx';
+import { Icon } from '../../components/Icon.tsx';
 import { ACCEPTED_FILES } from './check-file.ts';
 
 export function FilePicker({ onFiles }: { onFiles: (files: File[]) => void }) {
@@ -14,14 +16,18 @@ export function FilePicker({ onFiles }: { onFiles: (files: File[]) => void }) {
 
   return (
     <div
-      className={`rounded-lg border-2 border-dashed p-8 text-center ${dragging ? 'border-blue-700 bg-blue-50' : 'border-slate-400'}`}
+      className={`relative m-1.5 flex min-h-72 flex-col items-center justify-center gap-5 p-5 text-center sm:p-8 transition-colors duration-200 ${dragging ? 'bg-butter' : 'bg-sky'}`}
       onDragOver={(event) => {
         event.preventDefault();
         setDragging(true);
       }}
-      onDragLeave={() => setDragging(false)}
+      onDragLeave={(event) => {
+        // Moving over something inside the area does not leave it.
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false);
+      }}
       onDrop={drop}
     >
+      <CropMarks className={dragging ? 'scale-[0.97] text-ink' : 'text-cobalt'} />
       <input
         ref={input}
         type="file"
@@ -35,8 +41,21 @@ export function FilePicker({ onFiles }: { onFiles: (files: File[]) => void }) {
           event.target.value = '';
         }}
       />
-      <Button onClick={() => input.current?.click()}>Choose photos or ZIP files</Button>
-      <p className="mt-2 text-slate-600">or drop them here. JPEG, PNG or WebP.</p>
+      <p className="text-3xl leading-tight font-bold tracking-tight">
+        {dragging ? (
+          'Let go to add them'
+        ) : (
+          <>
+            <span className="pointer-coarse:hidden">Drop photos here</span>
+            <span className="hidden pointer-coarse:inline">Add your photos</span>
+          </>
+        )}
+      </p>
+      <Button onClick={() => input.current?.click()}>
+        <Icon name="upload" />
+        Choose photos or ZIP files
+      </Button>
+      <p>JPEG, PNG or WebP, one by one or in a ZIP file.</p>
     </div>
   );
 }

@@ -1,11 +1,12 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
-import { Button } from '../../components/Button.tsx';
+import { Button, type ButtonLook } from '../../components/Button.tsx';
 import { ErrorNotice } from '../../components/ErrorNotice.tsx';
+import { Icon } from '../../components/Icon.tsx';
 import { batchQuery, createBatch } from './upload-api.ts';
 
-export function NewBatchButton() {
+export function NewBatchButton({ look }: { look?: ButtonLook }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   // Kept across retries, so a lost reply does not create a second batch.
@@ -18,8 +19,9 @@ export function NewBatchButton() {
     },
   });
   return (
-    <div className="space-y-2">
-      <Button disabled={create.isPending} onClick={() => create.mutate()}>
+    <div className="space-y-3">
+      <Button look={look} disabled={create.isPending} onClick={() => create.mutate()}>
+        <Icon name="upload" />
         Upload photos
       </Button>
       {create.error && <ErrorNotice error={create.error} />}

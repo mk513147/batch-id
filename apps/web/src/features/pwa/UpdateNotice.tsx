@@ -21,12 +21,12 @@ export function UpdateNotice() {
   };
   if (!updateReady) return null;
   return (
-    <div role="status" className="flex flex-wrap items-center gap-x-6 gap-y-1 bg-blue-100 px-6 py-2 text-blue-950">
+    <div role="status" className="flex flex-wrap items-center gap-x-6 justify-center gap-y-1 bg-ink px-6 py-3 font-medium text-white">
       <span>A new version is ready. Finish uploads and save changes first.</span>
-      <button type="button" className="underline" onClick={() => void update()}>
+      <button type="button" className="underline underline-offset-4 hover:no-underline" onClick={() => void update()}>
         Update now
       </button>
-      <button type="button" className="underline" onClick={() => setUpdateReady(false)}>
+      <button type="button" className="underline underline-offset-4 hover:no-underline" onClick={() => setUpdateReady(false)}>
         Later
       </button>
     </div>

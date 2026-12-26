@@ -1,14 +1,21 @@
-import { Link, Outlet } from 'react-router';
+import { Outlet } from 'react-router';
+import { Logo } from '../components/Logo.tsx';
+import { Portraits, useAlignment } from '../components/Portraits.tsx';
 
 export function AuthLayout() {
+  const [aligned] = useAlignment();
   return (
-    <div className="mx-auto max-w-sm p-6">
-      <Link to="/" className="font-semibold">
-        Batch ID
-      </Link>
-      <main className="mt-10">
-        <Outlet />
-      </main>
+    <div className="grid min-h-dvh lg:grid-cols-2">
+      <div className="flex flex-col px-[clamp(1rem,5vw,4rem)] py-4">
+        <Logo to="/" className="self-start" />
+        <main className="mx-auto flex w-full max-w-sm grow animate-enter flex-col justify-center py-12">
+          <Outlet />
+        </main>
+      </div>
+      <aside className="hidden flex-col justify-between bg-cobalt text-white lg:flex">
+        <p className="max-w-lg px-12 pt-16 text-title font-bold">One batch, one eye line, one size.</p>
+        <Portraits aligned={aligned} count={3} />
+      </aside>
     </div>
   );
 }

@@ -1,9 +1,11 @@
 import { useSuspenseQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
+import { PageHeader } from '../../components/PageHeader.tsx';
 import { formatDate, formatDays } from '../../lib/format.ts';
 import { RecentBatches } from '../batches/RecentBatches.tsx';
 import { NewBatchButton } from '../uploads/NewBatchButton.tsx';
 import { accountQuery } from './account-api.ts';
+import { QuotaGrid } from './QuotaGrid.tsx';
 
 export function DashboardPage() {
   const { plan, usage } = useSuspenseQuery(accountQuery).data;
@@ -11,37 +13,51 @@ export function DashboardPage() {
 
   return (
     <>
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <h1 className="text-2xl font-semibold">Dashboard</h1>
-        <NewBatchButton />
-      </div>
-      <div className="mt-6 grid gap-4 sm:grid-cols-2">
-        <section className="rounded-lg border border-slate-300 p-4" aria-labelledby="quota-heading">
-          <h2 id="quota-heading" className="font-medium">
-            Photos this month
-          </h2>
-          <p className="mt-2 text-3xl font-semibold">{available} left</p>
-          <p className="mt-1 text-slate-600">
-            {usage.used} of {plan.maxImagesPerPeriod} used
-            {usage.reserved > 0 && `, ${usage.reserved} uploading`}
-          </p>
-          <progress
-            className="mt-3 h-2 w-full appearance-none overflow-hidden rounded bg-slate-200 [&::-moz-progress-bar]:bg-blue-700 [&::-webkit-progress-bar]:bg-slate-200 [&::-webkit-progress-value]:bg-blue-700"
-            aria-label="Monthly photos used"
-            value={Math.min(usage.used, plan.maxImagesPerPeriod)}
-            max={plan.maxImagesPerPeriod}
-          />
-          <p className="mt-1 text-sm text-slate-600">Resets on {formatDate(usage.periodEnd)}</p>
+      <PageHeader title="Dashboard" />
+      <div className="mt-8 grid gap-4 lg:grid-cols-12">
+        <section
+          className="flex min-h-64 flex-col justify-between gap-10 rounded-panel bg-cobalt p-6 text-white sm:p-8 lg:col-span-5"
+          aria-labelledby="start-heading"
+        >
+          <div>
+            <h2 id="start-heading" className="text-3xl leading-tight font-bold tracking-tight">
+              Start a new batch
+            </h2>
+            <p className="mt-3 max-w-sm text-pretty">
+              Add up to {plan.maxImagesPerBatch} photos or a ZIP file. All of them get the same size and eye line.
+            </p>
+          </div>
+          <NewBatchButton look="inverse" />
         </section>
-        <section className="rounded-lg border border-slate-300 p-4" aria-labelledby="plan-heading">
-          <h2 id="plan-heading" className="font-medium">
-            Your plan
+
+        <section className="flex flex-col justify-between gap-8 rounded-panel bg-sky p-6 sm:p-8 lg:col-span-7" aria-labelledby="quota-heading">
+          <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-2">
+            <h2 id="quota-heading" className="font-semibold">
+              Photos this month
+            </h2>
+            <p>Resets on {formatDate(usage.periodEnd)}</p>
+          </div>
+          <div>
+            <p className="text-figure font-bold tabular-nums">{available} left</p>
+            <p className="mt-3">
+              {usage.used} of {plan.maxImagesPerPeriod} used
+              {usage.reserved > 0 && `, ${usage.reserved} uploading`}
+            </p>
+          </div>
+          <QuotaGrid used={usage.used} reserved={usage.reserved} max={plan.maxImagesPerPeriod} />
+        </section>
+
+        <section
+          className="flex flex-wrap items-center gap-x-8 gap-y-1 rounded-panel bg-mist px-6 py-4 sm:px-8 lg:col-span-12"
+          aria-labelledby="plan-heading"
+        >
+          <h2 id="plan-heading" className="text-xl font-bold tracking-tight">
+            {plan.name} plan
           </h2>
-          <p className="mt-2 text-3xl font-semibold">{plan.name}</p>
-          <p className="mt-1 text-slate-600">
+          <p className="grow text-graphite">
             Up to {plan.maxImagesPerBatch} photos per batch, kept for {formatDays(plan.retentionDays)}
           </p>
-          <Link className="mt-3 inline-block text-blue-700 underline" to="/plans">
+          <Link className="text-link inline-flex min-h-11 items-center" to="/plans">
             Compare plans
           </Link>
         </section>

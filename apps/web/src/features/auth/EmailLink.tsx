@@ -2,7 +2,9 @@ import type { LinkFlow } from '@batch-id/contracts';
 import { useQuery } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router';
+import { buttonClass } from '../../components/Button.tsx';
 import { ErrorNotice } from '../../components/ErrorNotice.tsx';
+import { Loading } from '../../components/Loading.tsx';
 import { ApiClientError } from '../../lib/api-client.ts';
 import { completeLink } from './auth-api.ts';
 
@@ -28,14 +30,14 @@ export function EmailLink({ flow, fallback, children }: EmailLinkProps) {
   });
 
   if (link.isSuccess) return children;
-  if (code !== null && !link.error) return <p role="status">Checking your link…</p>;
+  if (code !== null && !link.error) return <Loading>Checking your link…</Loading>;
   return (
     <>
-      <h1 className="mb-4 text-2xl font-semibold">This link did not work</h1>
+      <h1 className="mb-6 text-title font-bold">This link did not work</h1>
       <ErrorNotice
         error={link.error ?? new ApiClientError('LINK_EXPIRED', 'This link has expired or was already used.')}
       />
-      <Link className="mt-4 inline-block text-blue-700 underline" to={fallback.to}>
+      <Link className={buttonClass('quiet', 'mt-6 self-start')} to={fallback.to}>
         {fallback.text}
       </Link>
     </>

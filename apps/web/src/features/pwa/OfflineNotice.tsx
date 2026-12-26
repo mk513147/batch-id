@@ -13,7 +13,7 @@ export function OfflineNotice() {
   const online = useSyncExternalStore(subscribe, () => navigator.onLine);
   if (online) return null;
   return (
-    <p role="status" className="bg-amber-100 px-6 py-2 text-amber-950">
+    <p role="status" className="animate-enter bg-butter px-6 py-3 text-center font-medium">
       You are offline. Photos and changes need a connection.
     </p>
   );

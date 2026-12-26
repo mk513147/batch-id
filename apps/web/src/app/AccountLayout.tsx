@@ -1,14 +1,47 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Suspense } from 'react';
-import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
+import { Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { Button } from '../components/Button.tsx';
 import { ErrorNotice } from '../components/ErrorNotice.tsx';
+import { Icon, type IconName } from '../components/Icon.tsx';
+import { Loading } from '../components/Loading.tsx';
+import { Logo } from '../components/Logo.tsx';
 import { accountQuery } from '../features/account/account-api.ts';
 import { signOut } from '../features/auth/auth-api.ts';
 import { useInstall } from '../features/pwa/install.ts';
 import { ApiClientError } from '../lib/api-client.ts';
 
-const navClass = ({ isActive }: { isActive: boolean }) => (isActive ? 'font-semibold' : 'text-blue-700 underline');
+const PAGES: { to: string; text: string; icon: IconName }[] = [
+  { to: '/dashboard', text: 'Dashboard', icon: 'dashboard' },
+  { to: '/batches', text: 'Batches', icon: 'batches' },
+  { to: '/plans', text: 'Plans', icon: 'plans' },
+  { to: '/account', text: 'Account', icon: 'account' },
+];
+
+/** A bar at the bottom of phones, within reach of the thumb, and part of the header on wider screens. */
+function MainNavigation() {
+  return (
+    <nav
+      aria-label="Main"
+      className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-4 border-t border-line bg-white pb-[env(safe-area-inset-bottom)] md:static md:flex md:gap-1 md:border-0 md:pb-0"
+    >
+      {PAGES.map(({ to, text, icon }) => (
+        <NavLink
+          key={to}
+          to={to}
+          className={({ isActive }) =>
+            `flex min-h-14 flex-col items-center justify-center gap-0.5 text-[0.8125rem] font-semibold transition-colors duration-150 md:min-h-11 md:rounded-control md:px-3.5 md:text-base ${
+              isActive ? 'text-cobalt md:bg-sky md:text-ink' : 'text-graphite hover:text-ink md:hover:bg-mist'
+            }`
+          }
+        >
+          <Icon name={icon} className="size-5 md:hidden" />
+          {text}
+        </NavLink>
+      ))}
+    </nav>
+  );
+}
 
 /** Shows its pages only to signed-in users. The API enforces access; this only chooses what to display. */
 export function AccountLayout() {
@@ -30,55 +63,51 @@ export function AccountLayout() {
   }
   if (!account.data) {
     return (
-      <main className="mx-auto max-w-4xl space-y-4 p-6">
+      <main className="page flex min-h-dvh flex-col items-start justify-center gap-4 py-16">
         {account.error ? (
           <>
             <ErrorNotice error={account.error} />
             <Button onClick={() => account.refetch()}>Try again</Button>
           </>
         ) : (
-          <p role="status">Loading your account…</p>
+          <Loading>Loading your account…</Loading>
         )}
       </main>
     );
   }
 
   return (
-    <div className="mx-auto max-w-4xl p-6">
-      <header className="flex flex-wrap items-center gap-x-6 gap-y-2">
-        <Link to="/dashboard" className="font-semibold">
-          Batch ID
-        </Link>
-        <nav className="flex flex-wrap gap-x-4 gap-y-1" aria-label="Main">
-          <NavLink to="/dashboard" className={navClass}>
-            Dashboard
-          </NavLink>
-          <NavLink to="/batches" end className={navClass}>
-            Batches
-          </NavLink>
-          <NavLink to="/plans" className={navClass}>
-            Plans
-          </NavLink>
-          <NavLink to="/account" className={navClass}>
-            Account
-          </NavLink>
-        </nav>
-        <span className="ml-auto break-all text-slate-600">{account.data.email}</span>
-        {install && (
-          <button type="button" className="text-blue-700 underline" onClick={install}>
-            Install app
-          </button>
-        )}
-        <button type="button" className="text-blue-700 underline" disabled={leave.isPending} onClick={() => leave.mutate()}>
-          Sign out
-        </button>
+    <>
+      <header className="border-b border-line">
+        <div className="page flex min-h-18 flex-wrap items-center gap-x-6">
+          <Logo to="/dashboard" />
+          <MainNavigation />
+          <div className="ml-auto flex items-center gap-x-5">
+            <span className="hidden max-w-64 truncate text-graphite lg:block" title={account.data.email}>
+              {account.data.email}
+            </span>
+            {install && (
+              <button type="button" className="text-link min-h-11" onClick={install}>
+                Install app
+              </button>
+            )}
+            <button type="button" className="text-link min-h-11" disabled={leave.isPending} onClick={() => leave.mutate()}>
+              Sign out
+            </button>
+          </div>
+        </div>
       </header>
-      <main className="mt-8">
-        {leave.error && <ErrorNotice error={leave.error} />}
-        <Suspense fallback={<p role="status">Loading…</p>}>
+      {/* Leaves room for the bar at the bottom of phones. */}
+      <main className="page pt-8 pb-32 md:pt-12 md:pb-20">
+        {leave.error && (
+          <div className="mb-6">
+            <ErrorNotice error={leave.error} />
+          </div>
+        )}
+        <Suspense fallback={<Loading>Loading…</Loading>}>
           <Outlet />
         </Suspense>
       </main>
-    </div>
+    </>
   );
 }

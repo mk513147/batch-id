@@ -19,7 +19,7 @@ export function SignUpPage() {
 
   return (
     <>
-      <h1 className="text-2xl font-semibold">Create an account</h1>
+      <h1 className="text-title font-bold">Create an account</h1>
       <AuthForm
         submitLabel="Create account"
         pending={mutation.isPending}
@@ -29,9 +29,9 @@ export function SignUpPage() {
         <EmailField />
         <NewPasswordField label="Password" />
       </AuthForm>
-      <p className="mt-4">
+      <p className="mt-6 text-graphite">
         Already have an account?{' '}
-        <Link className="text-blue-700 underline" to="/sign-in">
+        <Link className="text-link text-ink" to="/sign-in">
           Sign in
         </Link>
       </p>

@@ -17,7 +17,7 @@ export function ForgotPasswordPage() {
 
   return (
     <>
-      <h1 className="text-2xl font-semibold">Reset your password</h1>
+      <h1 className="text-title font-bold">Reset your password</h1>
       <AuthForm
         submitLabel="Send link"
         pending={mutation.isPending}

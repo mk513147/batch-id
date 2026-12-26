@@ -2,13 +2,14 @@ import type { Plan } from '@batch-id/contracts';
 import { useMutation, useQueryClient, useSuspenseQuery } from '@tanstack/react-query';
 import { Button } from '../../components/Button.tsx';
 import { ErrorNotice } from '../../components/ErrorNotice.tsx';
+import { Icon } from '../../components/Icon.tsx';
+import { PageHeader } from '../../components/PageHeader.tsx';
 import { formatBytes, formatDays } from '../../lib/format.ts';
 import { accountQuery, choosePlan, plansQuery } from './account-api.ts';
 
 function planDetails(plan: Plan): [string, string][] {
   return [
     ['Photos per batch', String(plan.maxImagesPerBatch)],
-    ['Photos per month', String(plan.maxImagesPerPeriod)],
     ['Largest photo', formatBytes(plan.maxFileBytes)],
     ['Upload per batch', formatBytes(plan.maxUploadBytes)],
     ['Photos kept for', formatDays(plan.retentionDays)],
@@ -27,37 +28,47 @@ export function PlansPage() {
 
   return (
     <>
-      <h1 className="text-2xl font-semibold">Plans</h1>
+      <PageHeader title="Plans" text="All plans use the same face alignment." />
       {choose.error && (
-        <div className="mt-4">
+        <div className="mt-6">
           <ErrorNotice error={choose.error} />
         </div>
       )}
-      <ul className="mt-6 grid gap-4 md:grid-cols-3">
-        {plans.map((plan) => (
-          <li key={plan.id} className="flex flex-col rounded-lg border border-slate-300 p-4">
-            <h2 className="text-xl font-semibold">{plan.name}</h2>
-            <dl className="mt-3 grow space-y-1">
-              {planDetails(plan).map(([term, value]) => (
-                <div key={term} className="flex justify-between gap-2">
-                  <dt className="text-slate-600">{term}</dt>
-                  <dd>{value}</dd>
-                </div>
-              ))}
-            </dl>
-            <div className="mt-4">
-              {plan.id === account.plan.id ? (
-                <p className="font-medium text-green-800">Your current plan</p>
-              ) : plan.selfService ? (
-                <Button disabled={choose.isPending} onClick={() => choose.mutate(plan.id)}>
-                  Switch to {plan.name}
-                </Button>
-              ) : (
-                <p className="text-slate-600">Assigned by an administrator</p>
-              )}
-            </div>
-          </li>
-        ))}
+      <ul className="mt-8 grid gap-4 lg:grid-cols-3">
+        {plans.map((plan) => {
+          const current = plan.id === account.plan.id;
+          return (
+            <li key={plan.id} className={`flex flex-col rounded-panel p-6 sm:p-8 ${current ? 'bg-sky' : 'bg-mist'}`}>
+              <h2 className="text-xl font-bold tracking-tight">{plan.name}</h2>
+              <p className="mt-6 text-6xl leading-none font-bold tracking-[-0.045em] tabular-nums">
+                {plan.maxImagesPerPeriod.toLocaleString()}
+              </p>
+              <p className="mt-2 text-graphite">photos per month</p>
+              <dl className="mt-8 grow border-t border-ink/15">
+                {planDetails(plan).map(([term, value]) => (
+                  <div key={term} className="flex justify-between gap-3 border-b border-ink/15 py-2.5">
+                    <dt className="text-graphite">{term}</dt>
+                    <dd className="text-right font-semibold tabular-nums">{value}</dd>
+                  </div>
+                ))}
+              </dl>
+              <div className="mt-6 flex min-h-12 items-center">
+                {current ? (
+                  <p className="flex items-center gap-2 font-semibold">
+                    <Icon name="check" className="size-5 text-cobalt" />
+                    <span>Your current plan</span>
+                  </p>
+                ) : plan.selfService ? (
+                  <Button className="w-full" disabled={choose.isPending} onClick={() => choose.mutate(plan.id)}>
+                    Switch to {plan.name}
+                  </Button>
+                ) : (
+                  <p className="text-graphite">Assigned by an administrator</p>
+                )}
+              </div>
+            </li>
+          );
+        })}
       </ul>
     </>
   );

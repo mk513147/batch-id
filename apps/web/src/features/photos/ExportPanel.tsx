@@ -1,8 +1,11 @@
 import { hasEnoughPixels, MAX_DOWNLOAD_BYTES, type Batch, type OutputFormat } from '@batch-id/contracts';
 import { useMutation, useSuspenseQuery } from '@tanstack/react-query';
 import { useState } from 'react';
-import { Button } from '../../components/Button.tsx';
+import { Button, buttonClass } from '../../components/Button.tsx';
 import { ErrorNotice } from '../../components/ErrorNotice.tsx';
+import { Icon } from '../../components/Icon.tsx';
+import { Loading } from '../../components/Loading.tsx';
+import { Toggle } from '../../components/Toggle.tsx';
 import { accountQuery } from '../account/account-api.ts';
 import { formatPhotos as photos } from '../../lib/format.ts';
 import { DownloadLink } from '../batches/DownloadLink.tsx';
@@ -40,17 +43,17 @@ export function ExportPanel({ batch }: { batch: Batch }) {
   const rendering = batch.photos.filter((photo) => photo.output?.status === 'rendering').length;
 
   return (
-    <section aria-label="Final photos" className="space-y-4 rounded-lg border border-slate-300 p-4">
-      <h2 className="text-xl font-semibold">Final photos</h2>
-      <p className="text-slate-600">
+    <section aria-label="Final photos" className="animate-enter space-y-4 rounded-panel bg-sky p-5 sm:p-6">
+      <h2 className="text-2xl font-bold tracking-tight">Final photos</h2>
+      <p className="text-pretty">
         Each is made from your original, not from the preview, at exactly {preset.width} × {preset.height} pixels. Anything outside
         the crop is not part of it.
       </p>
       {outputFormats.length > 1 && (
         <label className="block">
-          <span className="block font-medium">File format</span>
+          <span className="block font-semibold">File format</span>
           <select
-            className="mt-1 rounded-md border border-slate-400 bg-white px-3 py-2"
+            className="field mt-2"
             value={format}
             onChange={(event) => setFormat(event.target.value as OutputFormat)}
           >
@@ -63,32 +66,38 @@ export function ExportPanel({ batch }: { batch: Batch }) {
         </label>
       )}
       {small.length > 0 && (
-        <label className="flex items-start gap-2">
-          <input type="checkbox" className="mt-1.5" checked={enlarge} onChange={(event) => setEnlarge(event.target.checked)} />
-          <span>
-            Also make {photos(small.length)} with too few pixels, by enlarging. The result looks softer than a real{' '}
-            {preset.width} × {preset.height} photo. Otherwise left out.
-          </span>
-        </label>
+        <Toggle checked={enlarge} onChange={setEnlarge}>
+          Also make {photos(small.length)} with too few pixels, by enlarging. The result looks softer than a real{' '}
+          {preset.width} × {preset.height} photo. Otherwise left out.
+        </Toggle>
       )}
-      {unchecked > 0 && <p className="text-amber-800">{photos(unchecked)} not checked yet. The crop shown will be used.</p>}
+      {unchecked > 0 && <p className="font-medium text-amber-800">{photos(unchecked)} not checked yet. The crop shown will be used.</p>}
       {rendering > 0 ? (
-        <p role="status">Making {photos(rendering)}…</p>
+        <Loading className="min-h-12">{`Making ${photos(rendering)}…`}</Loading>
       ) : wanted.length > 0 && finished === wanted.length ? (
-        <p role="status" className="text-green-800">{photos(finished)} ready to download.</p>
+        <p role="status" className="flex animate-pop items-center gap-2 font-semibold text-green-800">
+          <Icon name="check" />
+          <span>{photos(finished)} ready to download.</span>
+        </p>
       ) : (
-        <Button disabled={start.isPending || wanted.length === 0} onClick={() => start.mutate()}>
+        <Button className="w-full" disabled={start.isPending || wanted.length === 0} onClick={() => start.mutate()}>
           Make {photos(wanted.length - finished)}
         </Button>
       )}
       {downloadable > 1 && rendering === 0 && (
-        <p>
+        <div>
           {fitsInZip ? (
-            <DownloadLink href={batchDownload(batch.id)}>Download {photos(downloadable)} as a ZIP file</DownloadLink>
+            <DownloadLink
+              href={batchDownload(batch.id)}
+              className={buttonClass(finished === wanted.length ? 'primary' : 'inverse', 'w-full')}
+            >
+              <Icon name="download" />
+              Download {photos(downloadable)} as a ZIP file
+            </DownloadLink>
           ) : (
             'Together, these photos are too large for one ZIP file. Download them one by one below.'
           )}
-        </p>
+        </div>
       )}
       {start.error && <ErrorNotice error={start.error} />}
     </section>

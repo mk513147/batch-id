@@ -6,7 +6,9 @@ Web application for batch processing ID and passport photographs: upload, automa
 
 ## Quick start
 
-Requires Node.js 24.15+, Python 3.13, PostgreSQL 17 or 18, and a free Supabase project for sign-in. Set up the databases and Supabase as described in [docs/DEVELOPMENT_GUIDE.md](docs/DEVELOPMENT_GUIDE.md), then:
+**New to this?** Follow the [step-by-step setup guide](docs/DEVELOPMENT_GUIDE.md). It assumes no technical knowledge.
+
+Requires Node.js 24.15+, Python 3.13, PostgreSQL 17 or 18, and a free Supabase project for sign-in. With the [databases](docs/DEVELOPMENT_GUIDE.md#part-3-create-the-databases) and [Supabase](docs/DEVELOPMENT_GUIDE.md#part-4-set-up-sign-in-with-supabase) ready:
 
 ```
 npm install
@@ -23,7 +25,7 @@ npm run worker:run          # terminal 3, opens ZIP files, crops photos, cleans 
 | Document | Contents |
 |---|---|
 | [Architecture](docs/ARCHITECTURE.md) | Components, hosting, decisions |
-| [Development guide](docs/DEVELOPMENT_GUIDE.md) | Setup, commands, conventions |
+| [Development guide](docs/DEVELOPMENT_GUIDE.md) | Step-by-step setup, troubleshooting, commands, conventions |
 | [API](docs/API_DOCUMENTATION.md) | Response format and endpoints |
 | [Database design](docs/DATABASE_DESIGN.md) | Migration rules, tables and functions |
 | [Testing](docs/TESTING.md) | Test suites and how to run them |

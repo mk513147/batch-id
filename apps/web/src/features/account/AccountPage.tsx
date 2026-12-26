@@ -1,54 +1,63 @@
 import { useMutation, useSuspenseQuery } from '@tanstack/react-query';
+import type { ReactNode } from 'react';
 import { Link } from 'react-router';
+import { PageHeader } from '../../components/PageHeader.tsx';
 import { formatDays } from '../../lib/format.ts';
 import { AuthForm } from '../auth/AuthForm.tsx';
 import { setPassword } from '../auth/auth-api.ts';
 import { NewPasswordField } from '../auth/fields.tsx';
 import { accountQuery } from './account-api.ts';
 
+/** A heading in the left columns of the grid, with its content to the right. */
+function Section({ id, title, children }: { id: string; title: string; children: ReactNode }) {
+  return (
+    <section className="grid gap-x-6 gap-y-4 border-t border-line py-8 md:grid-cols-12 md:py-10" aria-labelledby={id}>
+      <h2 id={id} className="text-xl font-bold tracking-tight md:col-span-4">
+        {title}
+      </h2>
+      <div className="max-w-prose md:col-span-7">{children}</div>
+    </section>
+  );
+}
+
 export function AccountPage() {
   const { email, plan } = useSuspenseQuery(accountQuery).data;
   const change = useMutation({ mutationFn: setPassword });
   return (
-    <div className="max-w-xl space-y-8">
-      <div>
-        <h1 className="text-2xl font-semibold">Account</h1>
-        <p className="mt-1 break-all text-slate-600">{email}</p>
-      </div>
-      <section className="space-y-2" aria-labelledby="retention-heading">
-        <h2 id="retention-heading" className="text-xl font-semibold">
-          How long photos are kept
-        </h2>
-        <p>
-          On the {plan.name} plan, a batch is deleted {formatDays(plan.retentionDays)} after you create it: originals, previews and
-          final photos. You can delete a batch sooner on its page.
-        </p>
-        <p className="text-slate-600">
-          Afterwards, only the date, photo size and number of photos remain in your history. Changing plans affects new batches only.
-        </p>
-        <Link className="inline-block text-blue-700 underline" to="/plans">
-          Compare plans
-        </Link>
-      </section>
-      <section aria-labelledby="password-heading">
-        <h2 id="password-heading" className="text-xl font-semibold">
-          Change password
-        </h2>
-        {change.isSuccess ? (
-          <p role="status" className="mt-4 text-green-800">
-            Your password was changed.
+    <>
+      <PageHeader title="Account" text={<span className="break-all">{email}</span>} />
+      <div className="mt-10">
+        <Section id="retention-heading" title="How long photos are kept">
+          <p>
+            On the {plan.name} plan, a batch is deleted {formatDays(plan.retentionDays)} after you create it: originals, previews and
+            final photos. You can delete a batch sooner on its page.
           </p>
-        ) : (
-          <AuthForm
-            submitLabel="Save password"
-            pending={change.isPending}
-            error={change.error}
-            onSubmit={(field) => change.mutate(field('password'))}
-          >
-            <NewPasswordField label="New password" />
-          </AuthForm>
-        )}
-      </section>
-    </div>
+          <p className="mt-3 text-graphite">
+            Afterwards, only the date, photo size and number of photos remain in your history. Changing plans affects new batches only.
+          </p>
+          <Link className="text-link mt-3 inline-flex min-h-11 items-center" to="/plans">
+            Compare plans
+          </Link>
+        </Section>
+        <Section id="password-heading" title="Change password">
+          {change.isSuccess ? (
+            <p role="status" className="animate-enter font-semibold text-green-800">
+              Your password was changed.
+            </p>
+          ) : (
+            <div className="max-w-sm *:mt-0">
+              <AuthForm
+                submitLabel="Save password"
+                pending={change.isPending}
+                error={change.error}
+                onSubmit={(field) => change.mutate(field('password'))}
+              >
+                <NewPasswordField label="New password" />
+              </AuthForm>
+            </div>
+          )}
+        </Section>
+      </div>
+    </>
   );
 }
