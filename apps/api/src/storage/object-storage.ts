@@ -6,8 +6,8 @@ export interface ObjectStorage {
   readStart(key: string, length: number): Promise<Uint8Array>;
   /** Opens a file for sending, or returns null if it is gone. */
   get(key: string): Promise<{ body: ReadableStream<Uint8Array>; size: number } | null>;
-  /** Resolves only once storage confirms the file is gone. Deleting a missing file succeeds. */
-  delete(key: string): Promise<void>;
+  /** Resolves only once storage confirms that up to 1,000 files are gone. Deleting a missing file succeeds. */
+  delete(keys: string[]): Promise<void>;
 }
 
 export class ChecksumMismatchError extends Error {

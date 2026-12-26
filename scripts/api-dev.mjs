@@ -18,6 +18,7 @@ if (!process.env.DATABASE_URL) {
 // Wrangler refuses to start without this folder. During development, Vite serves the web app instead.
 mkdirSync(join(root, 'apps', 'web', 'dist'), { recursive: true });
 
+const port = process.env.API_PORT ?? 3001;
 const child = spawn(
   process.execPath,
   [
@@ -26,7 +27,7 @@ const child = spawn(
     'dev/worker.ts',
     '--local',
     '--ip=127.0.0.1',
-    `--port=${process.env.API_PORT ?? 3001}`,
+    `--port=${port}`,
     // A file, because values passed as arguments would be visible in the process list.
     `--env-file=${envFile}`,
     ...process.argv.slice(2),
@@ -41,4 +42,6 @@ const child = spawn(
     },
   },
 );
+// Cloudflare runs the cleanup every minute, but its local runtime has no clock for that.
+setInterval(() => void fetch(`http://127.0.0.1:${port}/storage/clean-up`).catch(() => undefined), 60_000);
 child.on('exit', (code) => process.exit(code ?? 1));

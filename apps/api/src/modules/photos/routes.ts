@@ -1,37 +1,53 @@
-import { fitCrop, saveCropInputSchema, skipPhotoInputSchema, type CropEdit } from '@batch-id/contracts';
+import {
+  applyCrop,
+  fingerprintSchema,
+  fitCrop,
+  saveCropInputSchema,
+  saveHeadersSchema,
+  skipPhotoInputSchema,
+  type CropEdit,
+} from '@batch-id/contracts';
 import { Router, type Request } from 'express';
+import type { Logger } from 'pino';
 import { z } from 'zod';
 import type { Database, UseDatabase } from '../../db/client.ts';
 import { AppError } from '../../http/errors.ts';
+import { rateLimited, type RateLimiter } from '../../http/rate-limit.ts';
 import type { SendBody } from '../../http/send-body.ts';
 import { parseInput } from '../../http/validate.ts';
 import type { ObjectStorage } from '../../storage/object-storage.ts';
 import type { Authenticated, RequireSession } from '../auth/session.ts';
 import { outputName } from '../batches/file-name.ts';
+import type { UploadBody } from '../batches/routes.ts';
 import { getBatch } from '../batches/queries.ts';
-import { applyCrop } from './apply-crop.ts';
 import {
   getAspect,
   getPhoto,
   getPhotoFile,
   listFaces,
   realignPhoto,
+  removeOutput,
   resetCrop,
   saveCrops,
   skipPhoto,
   type EditOutcome,
   type PhotoRef,
 } from './queries.ts';
+import { createPhotoSaver } from './save-photo.ts';
 
 interface PhotoRouteDependencies {
   authenticated: Authenticated;
   requireCurrentSession: RequireSession;
   useDatabase: UseDatabase;
   storage: ObjectStorage;
+  limiter: RateLimiter;
+  uploadBody: UploadBody;
   sendBody: SendBody;
+  logger: Logger;
 }
 
 const photoParams = z.object({ batchId: z.uuid(), photoId: z.uuid() });
+const saveParams = z.object({ batchId: z.uuid(), fingerprint: fingerprintSchema });
 const fileParams = photoParams.extend({ kind: z.enum(['preview', 'output']) });
 
 const EDIT_ERRORS: Record<Exclude<EditOutcome, 'ok'>, [number, 'NOT_FOUND' | 'BATCH_CLOSED' | 'BATCH_NOT_READY' | 'BAD_REQUEST' | 'PLAN_NOT_AVAILABLE', string]> = {
@@ -66,9 +82,32 @@ async function readCrop(db: Database, ref: PhotoRef, crop: CropEdit) {
 
 /** Mounted below a batch, whose ID is in the path. */
 export function photoRoutes(deps: PhotoRouteDependencies): Router {
-  const { authenticated, requireCurrentSession, useDatabase, storage, sendBody } = deps;
+  const { authenticated, requireCurrentSession, useDatabase, storage, limiter, uploadBody, sendBody } = deps;
+  const savePhoto = createPhotoSaver(deps);
   const router = Router({ mergeParams: true });
   const refOf = (req: Request, userId: string): PhotoRef => ({ userId, ...parseInput(photoParams, req.params) });
+
+  // Saves a photo that the browser has finished. Like uploads, this does not renew the session.
+  router.put('/:fingerprint', async (req, res) => {
+    const { userId } = await requireCurrentSession(req, res);
+    if (!(await limiter.limit({ key: `user:${userId}` })).success) throw rateLimited();
+    const params = parseInput(saveParams, req.params);
+    const headers = parseInput(saveHeadersSchema, req.headers);
+    const body = uploadBody(req);
+    if (!body) throw new AppError(400, 'BAD_REQUEST', 'The request has no file.');
+    const file = { body, bytes: headers['content-length'], sha256: headers['x-content-sha256'] };
+    res.json({ data: await savePhoto({ userId, ...params }, headers['x-photo-details'], file) });
+  });
+
+  // Takes a finished photo out of the batch. Saving it again is free.
+  router.delete(
+    '/:photoId/output',
+    authenticated(async ({ req, db, userId }) => {
+      const ref = refOf(req, userId);
+      requireOk(await removeOutput(db, ref));
+      return getPhoto(db, ref);
+    }),
+  );
 
   router.put(
     '/:photoId/crop',

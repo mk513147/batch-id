@@ -53,8 +53,8 @@ describe('R2 storage, against the local R2 simulator', () => {
     await storage.put('k', body(), { sha256 });
     expect(Buffer.from(await storage.readStart('k', 9)).toString()).toBe('a private');
     expect(Buffer.from(await storage.readStart('k', 100))).toEqual(content);
-    await storage.delete('k');
-    await storage.delete('k');
+    await storage.delete(['k']);
+    await storage.delete(['k']);
     await expect(storage.readStart('k', 9)).rejects.toThrow('missing');
   });
 

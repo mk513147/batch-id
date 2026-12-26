@@ -20,6 +20,7 @@ declare module 'cloudflare:node' {
     fetch: (request: Request, env: unknown, context: ExecutionContext) => Promise<Response>;
   };
   export interface ExecutionContext {
+    /** Keeps the Worker running until this has ended. */
     waitUntil(work: Promise<unknown>): void;
   }
 }

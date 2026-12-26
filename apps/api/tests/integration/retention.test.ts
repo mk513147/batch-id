@@ -94,6 +94,7 @@ describe('deleting a batch', () => {
   it('closes it at once and reports it as deleted only when that is confirmed', async () => {
     const batchId = await finishedBatch('a.jpg');
     const [photo] = (await get(batchId)).photos;
+    storage.failing.delete = true;
     const res = await user.agent.delete(`/api/batches/${batchId}`);
     expect(batchSchema.parse(res.body.data)).toMatchObject({ status: 'deleting', deletedAt: null, photos: [], uploads: [] });
     for (const path of [`photos/${photo!.id}/output`, 'download']) {

@@ -1,8 +1,8 @@
-import { fitCrop, moveCrop, normalAngle, type Crop, type Size } from '@batch-id/contracts';
+import { fitCrop, moveCrop, normalAngle, type Crop, type Size } from './crop.ts';
 
 type Point = [number, number];
 
-/** A photo's face as measured by the image worker, with the automatic crop made from it. */
+/** A photo's face with the automatic crop made from it. */
 export interface FaceInPhoto {
   size: Size;
   autoCrop: Crop;

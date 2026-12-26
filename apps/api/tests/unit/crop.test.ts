@@ -1,7 +1,6 @@
 import { readFileSync } from 'node:fs';
-import { fitCrop, moveCrop, newPresetSchema, normalAngle, type Crop, type CropEdit, type Size } from '@batch-id/contracts';
+import { applyCrop, fitCrop, moveCrop, newPresetSchema, normalAngle, type Crop, type CropEdit, type FaceInPhoto, type Size } from '@batch-id/contracts';
 import { describe, expect, it } from 'vitest';
-import { applyCrop, type FaceInPhoto } from '../../src/modules/photos/apply-crop.ts';
 
 interface Case {
   photo: Size;

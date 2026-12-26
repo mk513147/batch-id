@@ -7,7 +7,7 @@ export interface R2Bucket {
     key: string,
     options?: { range?: { offset: number; length: number } },
   ): Promise<{ body: ReadableStream<Uint8Array>; size: number; arrayBuffer(): Promise<ArrayBuffer> } | null>;
-  delete(key: string): Promise<void>;
+  delete(keys: string[]): Promise<void>;
 }
 
 /** R2 reports errors as text ending in a numeric code. This one means the checksum did not match. */
@@ -29,6 +29,6 @@ export function createR2Storage(bucket: R2Bucket): ObjectStorage {
       return new Uint8Array(await object.arrayBuffer());
     },
     get: (key) => bucket.get(key),
-    delete: (key) => bucket.delete(key),
+    delete: (keys) => bucket.delete(keys),
   };
 }

@@ -43,6 +43,7 @@ export const PRESETS: Preset[] = [
 /** A photo of 2000 × 3000 pixels with a crop in the middle that has the shape of the first preset. */
 export const photoOf = (overrides: Partial<Photo> = {}): Photo => ({
   id: crypto.randomUUID(),
+  fingerprint: '0'.repeat(64),
   name: 'me.jpg',
   status: 'ready',
   flags: [],

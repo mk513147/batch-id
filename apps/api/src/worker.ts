@@ -5,8 +5,9 @@ import { httpServerHandler, type ExecutionContext } from 'cloudflare:node';
 import { env as bindings } from 'cloudflare:workers';
 import { loadEnv } from './config/env.ts';
 import { createLogger } from './config/logger.ts';
-import { createDatabase } from './db/client.ts';
+import { createDatabase, type UseDatabase } from './db/client.ts';
 import { createApp } from './http/app.ts';
+import { cleanUp } from './modules/batches/cleanup.ts';
 import { createR2Storage } from './storage/r2-storage.ts';
 
 const env = loadEnv(bindings);
@@ -15,7 +16,7 @@ const env = loadEnv(bindings);
 const logger = createLogger(env.LOG_LEVEL, { write: (line) => console.log(line.trimEnd()) });
 
 /**
- * Files not accepted within an hour are deleted (`begin_upload`). An upload must end before that, or it
+ * Files not accepted within an hour are deleted (`begin_upload`, `begin_save`). An upload must end before that, or it
  * could be stored after its deletion and stay behind.
  */
 const LONGEST_UPLOAD_MS = 50 * 60 * 1000;
@@ -37,13 +38,16 @@ interface Exchange {
 }
 const exchanges = new AsyncLocalStorage<Exchange>();
 
+const useDatabase: UseDatabase = (work) => createDatabase(bindings.HYPERDRIVE.connectionString)(work);
+const storage = createR2Storage(bindings.PHOTOS);
+
 const app = createApp({
   env,
   logger,
-  useDatabase: (work) => createDatabase(bindings.HYPERDRIVE.connectionString)(work),
+  useDatabase,
   authLimiter: bindings.AUTH_LIMITER,
   uploadLimiter: bindings.UPLOAD_LIMITER,
-  storage: createR2Storage(bindings.PHOTOS),
+  storage,
   uploadBody: () => exchanges.getStore()?.upload ?? undefined,
   async sendBody(res, size, write) {
     if (res.req.method === 'HEAD') return void res.end();
@@ -80,5 +84,16 @@ export default {
     const headers = new Headers(response.headers);
     headers.delete('content-length');
     return new Response(exchange.reply, { status: response.status, headers });
+  },
+
+  /** Runs every minute, as set in wrangler.jsonc. */
+  async scheduled(): Promise<void> {
+    try {
+      await cleanUp(useDatabase, storage, logger);
+    } catch (error) {
+      // Also makes the run show up as failed at Cloudflare. The next one continues where this one stopped.
+      logger.error({ err: error }, 'cleanup failed');
+      throw error;
+    }
   },
 };

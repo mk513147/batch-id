@@ -29,10 +29,10 @@ export const batchNotFound = () => new AppError(404, 'NOT_FOUND', 'This batch do
 export function createUploadReceiver({ useDatabase, storage, logger }: UploadDependencies) {
   async function discard(storageKey: string, objectId: string) {
     try {
-      await storage.delete(storageKey);
+      await storage.delete([storageKey]);
       await useDatabase((db) => markObjectDeleted(db, objectId));
     } catch (error) {
-      // Cleanup in the image worker retries it.
+      // Scheduled cleanup retries it.
       logger.warn({ err: error }, 'rejected upload not deleted yet');
     }
   }

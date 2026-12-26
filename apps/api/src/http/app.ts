@@ -9,6 +9,7 @@ import { createAuthCookies } from '../modules/auth/cookies.ts';
 import { authRoutes } from '../modules/auth/routes.ts';
 import { createAuthenticated, createCurrentSessionReader, createSessionReader } from '../modules/auth/session.ts';
 import { createSupabaseAuth } from '../modules/auth/supabase-auth.ts';
+import { deleteBatchFiles } from '../modules/batches/cleanup.ts';
 import { prepareDownload } from '../modules/batches/download.ts';
 import { createUploadReceiver } from '../modules/batches/receive-upload.ts';
 import { batchRoutes, type UploadBody } from '../modules/batches/routes.ts';
@@ -59,7 +60,7 @@ export function createApp(deps: AppDependencies): Express {
   app.use('/api/plans', planRoutes(useDatabase));
   app.use('/api/account', accountRoutes(authenticated));
   app.use('/api/presets', presetRoutes(authenticated));
-  app.use('/api/batches/:batchId/photos', photoRoutes({ authenticated, requireCurrentSession, useDatabase, storage, sendBody }));
+  app.use('/api/batches/:batchId/photos', photoRoutes({ authenticated, requireCurrentSession, useDatabase, storage, limiter: uploadLimiter, uploadBody, sendBody, logger }));
   app.use(
     '/api/batches',
     batchRoutes({
@@ -68,6 +69,7 @@ export function createApp(deps: AppDependencies): Express {
       limiter: uploadLimiter,
       uploadBody,
       sendBody,
+      deleteFiles: (batchId) => deleteBatchFiles(useDatabase, storage, logger, batchId),
       prepareDownload: (userId, batchId) => prepareDownload(useDatabase, storage, userId, batchId),
       receiveUpload: createUploadReceiver({ useDatabase, storage, logger }),
     }),

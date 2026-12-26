@@ -27,6 +27,8 @@ export const photoOutputSchema = z.object({
 
 export const photoSchema = z.object({
   id: z.uuid(),
+  /** SHA-256 of the original in hex, which is how the web app recognises it when it is chosen again. */
+  fingerprint: z.string(),
   name: z.string(),
   /** `pending`: the batch has not been submitted yet. `failed`: the file cannot be processed. */
   status: z.enum(['pending', 'processing', 'ready', 'needs_review', 'failed', 'skipped']),
@@ -92,3 +94,40 @@ export const exportInputSchema = z.object({
   enlarge: z.boolean(),
 });
 export type ExportInput = z.infer<typeof exportInputSchema>;
+
+export const fingerprintSchema = z.string().regex(/^[0-9a-f]{64}$/);
+
+/** What the browser says about a finished photo. Its file is checked against the size and format. */
+export const finishedPhotoSchema = z.object({
+  /** Name of the original file. */
+  name: z.string().min(1).max(500),
+  presetId: z.uuid(),
+  format: outputFormatSchema,
+  /** Checksum of the finished file, for ZIP downloads. */
+  crc32: z.number().int().min(0).max(0xffffffff),
+  /** Size of the original, turned the right way up. */
+  size: z.object({ width: z.number().int().min(1).max(100_000), height: z.number().int().min(1).max(100_000) }),
+  crop: cropEditSchema,
+  flags: z.array(photoFlagSchema).max(photoFlagSchema.options.length),
+});
+export type FinishedPhoto = z.infer<typeof finishedPhotoSchema>;
+
+/** Finished photos are sent as the raw file, with these headers and UPLOAD_CONTENT_TYPE. */
+export const saveHeadersSchema = z.object({
+  /** A FinishedPhoto as URI-encoded JSON, because headers cannot carry every character. */
+  'x-photo-details': z
+    .string()
+    .max(8_000)
+    .transform((text, context): unknown => {
+      try {
+        return JSON.parse(decodeURIComponent(text));
+      } catch {
+        context.addIssue({ code: 'custom', message: 'Not valid JSON.' });
+        return z.NEVER;
+      }
+    })
+    .pipe(finishedPhotoSchema),
+  /** Of the finished file, in hex. */
+  'x-content-sha256': fingerprintSchema,
+  'content-length': z.coerce.number().int().positive(),
+});

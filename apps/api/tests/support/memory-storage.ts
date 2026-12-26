@@ -20,9 +20,9 @@ export function createMemoryStorage() {
       const content = files.get(key);
       return content ? { body: new Blob([new Uint8Array(content)]).stream(), size: content.length } : null;
     },
-    async delete(key) {
+    async delete(keys) {
       if (failing.delete) throw new Error('storage unavailable');
-      files.delete(key);
+      for (const key of keys) files.delete(key);
     },
   };
   return { storage, files, failing, hooks };

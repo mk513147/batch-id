@@ -3,7 +3,7 @@ import type { Database } from '../../db/client.ts';
 import { PHOTO_JSON } from '../photos/queries.ts';
 import { PRESET_JSON } from '../presets/queries.ts';
 
-/** An expired batch is closed at once, even if the image worker has not started deleting it yet. */
+/** An expired batch is closed at once, even before cleanup deletes it. */
 const IS_OPEN = "(b.status IN ('open', 'submitted') AND b.expires_at > now())";
 const BATCH_FIELDS = `'id', b.id, 'createdAt', b.created_at, 'expiresAt', b.expires_at, 'deletedAt', b.deleted_at,
   'status', CASE WHEN b.status = 'deleted' OR ${IS_OPEN} THEN b.status ELSE 'deleting' END`;
@@ -73,9 +73,10 @@ export async function listBatches(db: Database, userId: string, before: string |
   return { batches, next: rows.length > HISTORY_PAGE ? batches.at(-1)!.id : null };
 }
 
-/** Starts deleting a batch and all its files. The image worker deletes them within seconds. */
-export async function deleteBatch(db: Database, userId: string, batchId: string): Promise<void> {
-  await db.query('SELECT app.close_batch(id) FROM app.upload_batches WHERE id = $2 AND user_id = $1', [userId, batchId]);
+/** Closes a batch and makes all its files due for deletion. False if the user has no such batch. */
+export async function deleteBatch(db: Database, userId: string, batchId: string): Promise<boolean> {
+  const { rowCount } = await db.query('SELECT app.close_batch(id) FROM app.upload_batches WHERE id = $2 AND user_id = $1', [userId, batchId]);
+  return rowCount === 1;
 }
 
 export interface FinalPhoto {

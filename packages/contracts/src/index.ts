@@ -7,3 +7,4 @@ export * from './photos.ts';
 export * from './uploads.ts';
 export * from './file-name.ts';
 export * from './file-type.ts';
+export * from './apply-crop.ts';

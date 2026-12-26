@@ -6,6 +6,9 @@ import api from '../src/worker.ts';
 
 const PREFIX = `/storage/${String(env.STORAGE_BUCKET)}/`;
 
+/** Runs the scheduled cleanup now. */
+const CLEAN_UP = '/storage/clean-up';
+
 const s3Error = (status: number, code: string) =>
   new Response(`<?xml version="1.0"?><Error><Code>${code}</Code></Error>`, { status });
 
@@ -25,7 +28,7 @@ async function serveStorage(request: Request, key: string): Promise<Response> {
       await env.PHOTOS.put(key, await request.arrayBuffer());
       return new Response(null, { headers: { ETag: '"local"' } });
     case 'DELETE':
-      await env.PHOTOS.delete(key);
+      await env.PHOTOS.delete([key]);
       return new Response(null, { status: 204 });
     default:
       return s3Error(405, 'MethodNotAllowed');
@@ -33,8 +36,12 @@ async function serveStorage(request: Request, key: string): Promise<Response> {
 }
 
 export default {
-  fetch(request: Request, bindings: unknown, context: ExecutionContext): Promise<Response> {
+  async fetch(request: Request, bindings: unknown, context: ExecutionContext): Promise<Response> {
     const path = decodeURIComponent(new URL(request.url).pathname);
+    if (path === CLEAN_UP) {
+      await api.scheduled();
+      return new Response('done');
+    }
     if (path.startsWith(PREFIX)) return serveStorage(request, path.slice(PREFIX.length));
     return api.fetch(request, bindings, context);
   },

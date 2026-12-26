@@ -39,6 +39,8 @@ interface BatchRouteDependencies {
   limiter: RateLimiter;
   uploadBody: UploadBody;
   sendBody: SendBody;
+  /** Deletes what it can at once. Cleanup does the rest. */
+  deleteFiles: (batchId: string) => Promise<void>;
   prepareDownload: (userId: string, batchId: string) => ReturnType<typeof prepareDownload>;
   receiveUpload: (ref: UploadRef, file: IncomingFile) => Promise<Upload>;
 }
@@ -90,10 +92,9 @@ export function batchRoutes(deps: BatchRouteDependencies): Router {
     '/:batchId',
     authenticated(async ({ req, db, userId }) => {
       const { batchId } = parseInput(batchParams, req.params);
-      await deleteBatch(db, userId, batchId);
-      const batch = await getBatch(db, userId, batchId);
-      if (!batch) throw batchNotFound();
-      return batch;
+      if (!(await deleteBatch(db, userId, batchId))) throw batchNotFound();
+      await deps.deleteFiles(batchId);
+      return getBatch(db, userId, batchId);
     }),
   );
 

@@ -20,6 +20,8 @@
     // /storage exists only in development, where the image worker reaches the simulated bucket through it.
     "run_worker_first": ["/api/*", "/storage/*"]
   },
+  // Deletes expired batches and files whose time is up.
+  "triggers": { "crons": ["* * * * *"] },
   // Requests per minute, counted per Cloudflare location.
   "ratelimits": [
     // For each IP address and each email.

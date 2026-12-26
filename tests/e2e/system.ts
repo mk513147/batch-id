@@ -26,7 +26,7 @@ async function stop(child: ChildProcess): Promise<void> {
 
 /**
  * The whole application as it would run in production: the built web app and the API in the Workers
- * runtime, the image worker, and a test database. Only Supabase is replaced by a stand-in.
+ * runtime, and a test database. Only Supabase is replaced by a stand-in.
  */
 export async function startSystem() {
   if (!existsSync(join(root, 'apps/web/dist/sw.js'))) throw new Error('Build the web app first: npm run build');
@@ -59,9 +59,8 @@ export async function startSystem() {
     BATCHID_ENV_FILE: envFile,
     API_PORT: String(PORT),
   });
-  let worker: ChildProcess | undefined;
   const close = async () => {
-    await Promise.all([api, worker].map((child) => child && stop(child)));
+    await stop(api);
     supabase.close();
     rmSync(folder, { recursive: true, force: true, maxRetries: 5 });
   };
@@ -71,11 +70,6 @@ export async function startSystem() {
       if (Date.now() > deadline || api.exitCode !== null) throw new Error(`The API did not start.\n${logs}`);
       await new Promise((resolve) => setTimeout(resolve, 500));
     }
-    worker = start(python, ['-m', 'batchid_worker', 'run'], join(root, 'services/worker'), {
-      ...settings,
-      PYTHONPATH: 'src',
-      PYTHONUTF8: '1',
-    });
   } catch (error) {
     await close();
     throw error;
@@ -87,5 +81,10 @@ export async function startSystem() {
     await reply.arrayBuffer();
     return reply.ok;
   };
-  return { supabase, close, logs: () => logs, fileExists };
+  /** Runs the scheduled cleanup, which Cloudflare does every minute. */
+  const cleanUp = async () => {
+    const reply = await fetch(`${ORIGIN}/storage/clean-up`);
+    if (!reply.ok) throw new Error(`Cleanup failed: ${await reply.text()}`);
+  };
+  return { supabase, close, cleanUp, logs: () => logs, fileExists };
 }
