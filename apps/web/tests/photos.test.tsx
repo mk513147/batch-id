@@ -43,6 +43,8 @@ async function prepare(seeds: number[], replies: Replies = {}) {
   const batch = batchOf([], { preset: null });
   const opened = open(`/batches/${batch.id}`, batch, { ...saveReplies(batch, seeds), ...replies });
   await screen.findByRole('heading', { name: 'Add photos' });
+  // There is nothing to delete yet.
+  expect(screen.queryByRole('button', { name: 'Delete now' })).toBeNull();
   choose(...seeds.map((seed) => fileOf(seed)));
   fireEvent.click(await screen.findByRole('button', { name: `Prepare ${formatPhotos(seeds.length)}` }));
   await screen.findByRole('heading', { name: 'Your photos' });

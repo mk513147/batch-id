@@ -57,7 +57,7 @@ function AddPhotos() {
             />
           )}
           {state.problem && <Problem text={state.problem} />}
-          <DeleteBatchButton batchId={batch.id} />
+          {photos.length > 0 && <DeleteBatchButton batchId={batch.id} />}
         </div>
       </div>
     </div>

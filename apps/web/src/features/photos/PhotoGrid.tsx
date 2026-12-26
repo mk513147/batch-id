@@ -149,7 +149,7 @@ export function PhotoGrid() {
           Tilt and zoom below it, or click it to open the full editor.
         </p>
       )}
-      <ul className="grid grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))] gap-x-5 gap-y-8 sm:grid-cols-[repeat(auto-fill,minmax(11.5rem,1fr))]">
+      <ul className="grid grid-cols-2 gap-x-5 gap-y-8 sm:grid-cols-3 md:grid-cols-4">
         {shown.map((photo) => (
           <PhotoCard key={photo.fingerprint} batchId={batch.id} photo={photo} preset={preset} onAdjust={() => adjust(photo.fingerprint)} />
         ))}
