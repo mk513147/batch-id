@@ -134,6 +134,10 @@ it('adjusts a photo in the grid without opening it', async () => {
   expect(await place()).not.toBe(moved);
   await button(/^Reset 2c46/).click();
   expect(await place()).toBe(before);
+  await button(/^Leave 2c46/).click();
+  await see('1 left out');
+  await button(/^Bring 2c46/).click();
+  expect(await place()).toBe(before);
 });
 
 it('asks before unsaved photos are lost', async () => {

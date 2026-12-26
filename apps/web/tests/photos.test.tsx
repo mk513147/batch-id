@@ -306,6 +306,27 @@ describe('adjusting in the grid', () => {
     expect(screen.getByRole('link', { name: 'Edit 3.png' })).toBeTruthy();
   });
 
+  it('leaves a photo out and brings it back', async () => {
+    await prepare([1, 2]);
+    type('Tilt 1.png', '4');
+    click('Leave 1.png out');
+    expect(await screen.findByText('1 ready, 0 to check, 0 failed, 1 left out')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Save 1 photo' })).toBeTruthy();
+    expect(screen.queryByLabelText('Tilt 1.png')).toBeNull();
+    click('Bring 1.png back');
+    expect(screen.getByRole('button', { name: 'Save 2 photos' })).toBeTruthy();
+    expect(screen.getByLabelText('Tilt 1.png').getAttribute('aria-valuetext')).toBe('4.0°');
+  });
+
+  it('says why a saved photo could not be left out', async () => {
+    const { batch } = await prepare([1]);
+    await saved();
+    vi.stubGlobal('fetch', () => Promise.reject(new TypeError('offline')));
+    click('Leave 1.png out');
+    expect((await screen.findByRole('alert')).textContent).toBe('Could not reach the service. Check your connection.');
+    expect(screen.getByRole('link', { name: 'Edit 1.png' }).getAttribute('href')).toContain(batch.id);
+  });
+
   it('shows changes made in the editor', async () => {
     await prepare([1]);
     type('Tilt 1.png', '3');

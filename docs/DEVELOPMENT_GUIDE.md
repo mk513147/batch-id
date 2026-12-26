@@ -258,7 +258,7 @@ New accounts have the Free plan: 5 photos per batch and 50 a month, deleted auto
 1. On the Dashboard, click **Add photos**.
 2. Click **Choose photos or ZIP files** and pick one or more photos of a person facing the camera. JPEG, PNG and WebP work.
 3. Choose a **Photo size** and click **Prepare … photos**. Keep the tab open until the loading screen is gone. Each photo then says **Ready**, or **Check:** with the reason.
-4. Adjust photos right in the list: drag one to move it, or use **Tilt** and **Zoom** below it. **Looks good** marks a photo as checked. For the large view, click the photo, then **Done** or **Done, check next**.
+4. Adjust photos right in the list: drag one to move it, or use **Tilt** and **Zoom** below it. **Looks good** marks a photo as checked, and the crossed-out circle leaves it out. For the large view, click the photo, then **Done** or **Done, check next**.
 5. Back in the batch, click **Save … photos**. Until then, your work exists only in this tab.
 6. Click **Download JPEG** below a photo, or download all of them as a ZIP file.
 7. To delete the batch, click **Delete now** and confirm.

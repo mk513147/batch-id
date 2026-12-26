@@ -16,7 +16,23 @@ import { QuickAdjust } from './QuickAdjust.tsx';
 function PhotoStatus({ photo }: { photo: PhotoView }) {
   const { workspace } = useWorkspace();
   if (photo.status === 'waiting') return <p className="text-graphite">Not prepared yet</p>;
-  if (photo.status === 'skipped') return <p className="text-graphite">Left out</p>;
+  if (photo.status === 'skipped') {
+    return (
+      <>
+        <p className="text-graphite">Left out</p>
+        {photo.prepared && (
+          <button
+            type="button"
+            className="text-link min-h-9"
+            aria-label={`Bring ${photo.name} back`}
+            onClick={() => workspace.bringBack(photo.fingerprint)}
+          >
+            Bring it back
+          </button>
+        )}
+      </>
+    );
+  }
   if (photo.status === 'missing') return <p className="text-pretty text-amber-800">Not saved. Choose its original again</p>;
   if (photo.failure) return <p className="text-pretty text-red-800">{REJECTION_TEXT[photo.failure]}</p>;
   const problems = warnings(photo);

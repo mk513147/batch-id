@@ -1,8 +1,11 @@
 import { fitCrop, moveCrop, normalAngle, type Crop, type CropEdit, type Preset } from '@batch-id/contracts';
+import { useMutation } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import { Link } from 'react-router';
 import { CropMarks } from '../../components/CropMarks.tsx';
 import { Icon, type IconName } from '../../components/Icon.tsx';
+import { Spinner } from '../../components/Spinner.tsx';
+import { errorMessage } from '../../lib/api-client.ts';
 import { isSameCrop, type PhotoView, type Prepared } from '../workspace/photo-view.ts';
 import { useWorkspace } from '../workspace/use-workspace.ts';
 import { nearestQuarter, tiltFrom, zoomScale } from './crop-controls.ts';
@@ -101,6 +104,9 @@ export function QuickAdjust({ batchId, photo, prepared, preset, onAdjust }: Quic
   const zoomed = (value: number): CropEdit => ({ ...crop, height: heightAt(value) });
   const turn = (degrees: number) => keep({ ...base, angle: normalAngle(crop.angle - degrees) });
 
+  // Asks the server only if the photo has been saved.
+  const leaveOut = useMutation({ mutationFn: () => workspace.skip(fingerprint) });
+
   const editor = `/batches/${batchId}/photos/${fingerprint}`;
   return (
     <>
@@ -156,7 +162,7 @@ export function QuickAdjust({ batchId, photo, prepared, preset, onAdjust }: Quic
         />
         <Value>{`${(2 ** zoom).toFixed(1)}×`}</Value>
       </div>
-      <div className="mt-1 grid grid-cols-4 gap-1.5">
+      <div className="mt-1 grid grid-cols-5 gap-1">
         <Tool icon="turnLeft" label={`Turn ${name} left`} onClick={() => turn(-90)} />
         <Tool icon="turnRight" label={`Turn ${name} right`} onClick={() => turn(90)} />
         <Tool
@@ -172,19 +178,41 @@ export function QuickAdjust({ batchId, photo, prepared, preset, onAdjust }: Quic
         <Link to={editor} aria-label={`Open ${name} in the editor`} title="Open in the editor" className={TOOL}>
           <Icon name="open" />
         </Link>
+        <Tool icon="hide" label={`Leave ${name} out`} busy={leaveOut.isPending} onClick={() => leaveOut.mutate()} />
       </div>
+      {leaveOut.error && (
+        <p role="alert" className="mt-2 text-sm text-red-800">
+          {errorMessage(leaveOut.error)}
+        </p>
+      )}
     </>
   );
 }
 
 const TOOL =
   'grid min-h-10 place-items-center rounded-lg bg-mist transition duration-150 hover:bg-sky disabled:cursor-not-allowed disabled:text-edge disabled:hover:bg-mist';
-const TOOL_TITLES = { turnLeft: 'Turn left', turnRight: 'Turn right', reset: 'Reset to automatic crop' } satisfies Partial<Record<IconName, string>>;
+const TOOL_TITLES = { turnLeft: 'Turn left', turnRight: 'Turn right', reset: 'Reset to automatic crop', hide: 'Leave this photo out' } satisfies Partial<Record<IconName, string>>;
 
-function Tool({ icon, label, ...button }: { icon: keyof typeof TOOL_TITLES; label: string; disabled?: boolean; onClick: () => void }) {
+interface ToolProps {
+  icon: keyof typeof TOOL_TITLES;
+  label: string;
+  disabled?: boolean;
+  busy?: boolean;
+  onClick: () => void;
+}
+
+function Tool({ icon, label, disabled = false, busy = false, onClick }: ToolProps) {
   return (
-    <button type="button" aria-label={label} title={TOOL_TITLES[icon]} className={TOOL} {...button}>
-      <Icon name={icon} />
+    <button
+      type="button"
+      aria-label={label}
+      aria-busy={busy || undefined}
+      title={TOOL_TITLES[icon]}
+      className={TOOL}
+      disabled={disabled || busy}
+      onClick={onClick}
+    >
+      {busy ? <Spinner /> : <Icon name={icon} />}
     </button>
   );
 }
