@@ -9,7 +9,6 @@ const root = join(import.meta.dirname, '..', '..');
 const windows = process.platform === 'win32';
 const PORT = 3101;
 export const ORIGIN = `http://localhost:${PORT}`;
-export const python = join(root, 'services/worker/.venv', windows ? 'Scripts/python.exe' : 'bin/python');
 
 /** Also ends the processes it has started: the Workers runtime is one of them. */
 async function stop(child: ChildProcess): Promise<void> {
@@ -38,10 +37,6 @@ export async function startSystem() {
     WEB_ORIGIN: ORIGIN,
     SUPABASE_URL: supabase.url,
     SUPABASE_SECRET_KEY: 'sb_secret_test',
-    STORAGE_ENDPOINT: `http://127.0.0.1:${PORT}/storage`,
-    STORAGE_BUCKET: 'batch-id-photos',
-    STORAGE_ACCESS_KEY_ID: 'local-development',
-    STORAGE_SECRET_ACCESS_KEY: 'local-development',
     LOG_LEVEL: 'info',
   };
   const envFile = join(folder, 'env');
@@ -76,10 +71,10 @@ export async function startSystem() {
   }
   /** Asks the simulated bucket, not the application, whether a file still exists. */
   const fileExists = async (key: string) => {
-    const authorization = `Credential=${settings.STORAGE_ACCESS_KEY_ID}/`;
-    const reply = await fetch(`${settings.STORAGE_ENDPOINT}/${settings.STORAGE_BUCKET}/${key}`, { headers: { authorization } });
-    await reply.arrayBuffer();
-    return reply.ok;
+    const reply = await fetch(`${ORIGIN}/storage/files/${key}`);
+    const answer = await reply.text();
+    if (answer !== 'stored' && answer !== 'missing') throw new Error(`Unexpected answer: ${reply.status}`);
+    return answer === 'stored';
   };
   /** Runs the scheduled cleanup, which Cloudflare does every minute. */
   const cleanUp = async () => {

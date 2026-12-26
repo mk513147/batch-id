@@ -18,8 +18,6 @@ npm run dev:api             # terminal 1
 npm run dev:web             # terminal 2, http://localhost:5173
 ```
 
-The Python image worker in `services/worker` is no longer used by the app. It remains as the reference for tests until it is removed.
-
 ## Documentation
 
 | Document | Contents |
@@ -29,7 +27,7 @@ The Python image worker in `services/worker` is no longer used by the app. It re
 | [API](docs/API_DOCUMENTATION.md) | Response format and endpoints |
 | [Database design](docs/DATABASE_DESIGN.md) | Migration rules, tables and functions |
 | [Testing](docs/TESTING.md) | Test suites and how to run them |
-| [Security](docs/SECURITY.md) | Controls in place and planned |
+| [Security](docs/SECURITY.md) | Controls in place and known limits |
 | [Storage and retention](docs/STORAGE_AND_RETENTION.md) | File lifecycle and cleanup |
 | [Dependency licences](docs/DEPENDENCY_LICENSES.md) | Every direct dependency |
 | [Dataset licences](docs/DATASET_LICENSES.md) | Test dataset records |

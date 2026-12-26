@@ -1,4 +1,4 @@
-/** Port of services/worker/src/batchid_worker/vision/faces.py. Constants must stay equal to that file. */
+/** Finds faces with Google's MediaPipe models. */
 import { type CompiledModel, loadAndCompile, Tensor } from '@litertjs/core';
 import detectorModel from './models/blaze_face_full_range.tflite?url';
 import landmarkModel from './models/face_landmarks_detector.tflite?url';

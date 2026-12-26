@@ -10,11 +10,11 @@ export const historyQuery = infiniteQueryOptions({
     apiRequest(`/api/batches${pageParam ? `?before=${pageParam}` : ''}`, batchHistorySchema, { signal }),
   initialPageParam: null as string | null,
   getNextPageParam: (page) => page.next,
-  // Batches change on their own: they are processed, expire and are deleted.
+  // Batches change on their own: they expire and are deleted.
   staleTime: 0,
   refetchInterval: (query) => {
     const batches = query.state.data?.pages.flatMap((page) => page.batches) ?? [];
-    return batches.some((batch) => batch.status === 'deleting' || batch.processing > 0) ? POLL_MS : false;
+    return batches.some((batch) => batch.status === 'deleting') ? POLL_MS : false;
   },
 });
 

@@ -1,8 +1,9 @@
-import { createReadStream, existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import playwright, { type Browser, type LaunchOptions } from 'playwright-core';
 import { build, preview, type InlineConfig } from 'vite';
 import type { TestPage } from './page.ts';
+import { fileOf } from './photos.ts';
 
 declare global {
   interface Window {
@@ -11,7 +12,7 @@ declare global {
 }
 
 const root = join(import.meta.dirname, '../..');
-export const work = join(root, 'test-results/processing');
+const work = join(root, 'test-results/processing');
 
 /** Installed Chrome or Edge, or Playwright's own Firefox or WebKit. */
 export function launch(name: string, options: LaunchOptions = {}): Promise<Browser> {
@@ -23,9 +24,7 @@ export function launch(name: string, options: LaunchOptions = {}): Promise<Brows
 /** Builds the page like the web app, and serves it with the web app's security policy. */
 export async function serve(name: string) {
   const policy = /Content-Security-Policy: (.*)/
-    .exec(readFileSync(join(root, 'apps/web/public/_headers'), 'utf8'))![1]!
-    // Not in the app's policy yet: it is added when the app starts to use this code.
-    .replace(/^default-src 'self';(?!.*wasm-unsafe-eval)/, "default-src 'self'; script-src 'self' 'wasm-unsafe-eval';");
+    .exec(readFileSync(join(root, 'apps/web/public/_headers'), 'utf8'))![1]!;
   const config: InlineConfig = {
     configFile: false,
     root: import.meta.dirname,
@@ -39,9 +38,11 @@ export async function serve(name: string) {
         name: 'test-files',
         configurePreviewServer: ({ middlewares }) =>
           void middlewares.use('/files', (request, response) => {
-            const file = join(work, 'photos', new URL(request.url ?? '', 'http://localhost').pathname);
-            if (!existsSync(file)) return void response.writeHead(404).end();
-            createReadStream(file).pipe(response);
+            const path = decodeURIComponent(new URL(request.url ?? '', 'http://localhost').pathname).slice(1);
+            fileOf(path).then(
+              (file) => (file ? response.end(file) : response.writeHead(404).end()),
+              (error) => response.writeHead(500).end(String(error)),
+            );
           }),
       },
     ],

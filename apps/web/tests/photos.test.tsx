@@ -320,14 +320,6 @@ describe('finished photos', () => {
     expect(screen.getByText('Not saved. Choose its original again')).toBeTruthy();
     expect(screen.queryByLabelText('File format')).toBeNull();
   });
-
-  it('can still be downloaded from a batch of an earlier version', async () => {
-    const batch = batchOf([photoOf()], { status: 'submitted' });
-    open(`/batches/${batch.id}`, batch);
-    expect(await screen.findByText(/made with an earlier version/)).toBeTruthy();
-    expect(screen.getByRole('link', { name: 'Download me.jpg' })).toBeTruthy();
-    expect(screen.queryByLabelText('Photos or ZIP files')).toBeNull();
-  });
 });
 
 describe('photo sizes', () => {

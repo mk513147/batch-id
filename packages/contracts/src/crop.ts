@@ -40,8 +40,7 @@ export function largestCropHeight(photo: Size, aspect: number, angle: number): n
 }
 
 /**
- * Shrinks a crop that is larger than the photo, then moves it inside. Same rules as `_fit` in the image
- * worker's crop.py; tests/fixtures/crop-cases.json keeps the two in step.
+ * Shrinks a crop that is larger than the photo, then moves it inside. tests/fixtures/crop-cases.json has examples.
  */
 export function fitCrop(photo: Size, aspect: number, crop: CropEdit): Crop {
   const box = boxAround(aspect, crop.angle);

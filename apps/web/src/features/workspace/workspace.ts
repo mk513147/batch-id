@@ -1,5 +1,4 @@
 import {
-  applyCrop,
   cropEditSchema,
   type Account,
   type Batch,
@@ -11,6 +10,7 @@ import { ApiClientError, errorMessage, type ClientErrorCode } from '../../lib/ap
 import { crc32 } from '../../processing/crc32.ts';
 import { PhotoError } from '../../processing/photo-file.ts';
 import type { PhotoProcessor } from '../../processing/photo-processor.ts';
+import { applyCrop } from './apply-crop.ts';
 import { FileError, openFile, sha256, type FileProblem, type OpenedFile, type OpenedPhoto } from './open-file.ts';
 import { planSave, viewPhotos, type LocalPhoto, type LocalWork, type PhotoFailure, type SaveChoices } from './photo-view.ts';
 import type { FinishedFile } from './save-api.ts';

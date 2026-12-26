@@ -9,12 +9,6 @@ coverage/
 .env.*
 !.env.example
 
-# Python
-.venv/
-__pycache__/
-*.pyc
-.pytest_cache/
-
 # Local photo storage: never commit user photographs
 /storage/
 
@@ -23,8 +17,6 @@ __pycache__/
 
 # Model weights are downloaded and checksum-verified
 /apps/web/src/processing/models/
-/services/worker/models/*
-!/services/worker/models/.gitkeep
 
 playwright-report/
 test-results/

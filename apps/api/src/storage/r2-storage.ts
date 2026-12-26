@@ -2,7 +2,7 @@ import { ChecksumMismatchError, type ObjectStorage } from './object-storage.ts';
 
 /** The parts of a Cloudflare R2 bucket binding used here. */
 export interface R2Bucket {
-  put(key: string, value: ReadableStream | ArrayBuffer, options?: { sha256?: string }): Promise<unknown>;
+  put(key: string, value: ReadableStream | ArrayBuffer, options: { sha256: string }): Promise<unknown>;
   get(
     key: string,
     options?: { range?: { offset: number; length: number } },
@@ -17,7 +17,7 @@ export function createR2Storage(bucket: R2Bucket): ObjectStorage {
   return {
     async put(key, body, { sha256 }) {
       try {
-        await bucket.put(key, body, sha256 ? { sha256 } : {});
+        await bucket.put(key, body, { sha256 });
       } catch (error) {
         if (error instanceof Error && error.message.includes(CHECKSUM_MISMATCH)) throw new ChecksumMismatchError(error);
         throw error;

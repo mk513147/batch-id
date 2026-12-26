@@ -16,14 +16,12 @@ afterEach(() => {
 const inHours = (hours: number) => new Date(Date.now() + hours * 3_600_000 + 60_000).toISOString();
 const summary = (overrides: Partial<BatchSummary> = {}): BatchSummary => ({
   id: crypto.randomUUID(),
-  status: 'submitted',
+  status: 'open',
   createdAt: '2026-12-24T10:00:00Z',
   expiresAt: inHours(100),
   deletedAt: null,
   presetName: '2 × 2 in',
   photoCount: 4,
-  processing: 0,
-  needsReview: 0,
   finished: 0,
   ...overrides,
 });
@@ -34,15 +32,15 @@ describe('batch history', () => {
     stubApi({
       'GET /api/account': { data: account },
       'GET /api/batches': page([
-        summary({ processing: 1, expiresAt: inHours(5) }),
-        summary({ status: 'open', finished: 3 }),
+        summary({ expiresAt: inHours(5) }),
+        summary({ finished: 3 }),
         summary({ status: 'deleting' }),
         summary({ status: 'deleted', deletedAt: '2026-12-24T12:00:00Z', photoCount: 1 }),
       ]),
     });
     renderAt('/batches');
     const items = await screen.findAllByRole('listitem');
-    expect(items[0]!.textContent).toContain('Processing: 3 of 4 done');
+    expect(items[0]!.textContent).toContain('No finished photos');
     expect(within(items[0]!).getByText(/5 hours left/).className).toContain('amber');
     expect(items[1]!.textContent).toContain('3 photos ready to download');
     expect(items[2]!.textContent).toContain('Deleting files…');
@@ -120,7 +118,7 @@ describe('deleting a batch', () => {
 });
 
 describe('downloads', () => {
-  const output = { status: 'ready', format: 'jpeg', bytes: 1000 } as const;
+  const output = { format: 'jpeg', bytes: 1000 } as const;
   const batch = batchOf([photoOf({ output }), photoOf({ name: 'two.jpg', output })]);
 
   it('renews the session, then downloads all photos', async () => {

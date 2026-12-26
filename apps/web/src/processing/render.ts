@@ -1,4 +1,4 @@
-/** Makes the final photo in the browser, like services/worker/src/batchid_worker/vision/render.py. */
+/** Makes the finished photo. */
 import type { Crop, OutputFormat, Size } from '@batch-id/contracts';
 import { crc32 } from './crc32.ts';
 

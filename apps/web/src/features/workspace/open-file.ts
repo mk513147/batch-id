@@ -1,8 +1,17 @@
-import { cleanName, detectFormat, SIGNATURE_BYTES, type ArchiveFileRejection, type Plan, type Rejection } from '@batch-id/contracts';
+import { cleanName, detectFormat, SIGNATURE_BYTES, type Plan } from '@batch-id/contracts';
 import { PhotoError, readPhotoHeader } from '../../processing/photo-file.ts';
-import { ArchiveError, ArchiveFileError, openArchive } from '../../processing/zip.ts';
+import { ArchiveError, ArchiveFileError, openArchive, type ArchiveFileProblem, type ArchiveProblem } from '../../processing/zip.ts';
 
-export type FileProblem = Rejection | ArchiveFileRejection | 'too_many_pixels' | 'gone';
+export type FileProblem =
+  | ArchiveProblem
+  | ArchiveFileProblem
+  | 'too_many_pixels'
+  /** The browser could not read it. */
+  | 'gone'
+  | 'duplicate'
+  | 'no_photos'
+  | 'batch_limit'
+  | 'period_limit';
 
 /** The chosen file cannot be used. */
 export class FileError extends Error {

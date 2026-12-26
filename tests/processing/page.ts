@@ -39,7 +39,7 @@ function pageWorker(): PhotoWorker {
 
 const processor = usesWorkers ? new PhotoProcessor() : new PhotoProcessor(pageWorker, 1);
 const get = async (path: string) => {
-  const response = await fetch(`/files/${path}`);
+  const response = await fetch(`/files/${encodeURI(path)}`);
   if (!response.ok) throw new Error(`${path} is missing`);
   return response.blob();
 };

@@ -12,21 +12,13 @@ const MAX_FILES = 500;
  */
 export async function cleanUp(useDatabase: UseDatabase, storage: ObjectStorage, logger: Logger): Promise<void> {
   await useDatabase(async (db) => {
-    // One statement for each batch below: locking several users at once could block another run.
-    const abandoned = await db.query<{ batch_id: string; upload_key: string; object_id: string }>(
-      `SELECT u.batch_id, u.upload_key, u.object_id
-       FROM app.uploads u JOIN app.stored_objects o ON o.id = u.object_id
-       WHERE u.status = 'uploading' AND o.delete_after <= now() LIMIT ${MAX_BATCHES}`,
-    );
-    for (const { batch_id, upload_key, object_id } of abandoned.rows) {
-      await db.query("SELECT app.reject_upload($1, $2, $3, 'timed_out')", [batch_id, upload_key, object_id]);
-    }
+    // One statement for each user and batch below: locking several users at once could block another run.
     const held = await db.query<{ user_id: string }>(
       `SELECT DISTINCT user_id FROM app.quota_reservations WHERE status = 'open' AND expires_at <= now() LIMIT ${MAX_BATCHES}`,
     );
     for (const { user_id } of held.rows) await db.query('SELECT app.release_expired_quota($1)', [user_id]);
     const expired = await db.query<{ id: string }>(
-      `SELECT id FROM app.upload_batches WHERE status IN ('open', 'submitted') AND expires_at <= now()
+      `SELECT id FROM app.upload_batches WHERE status = 'open' AND expires_at <= now()
        ORDER BY expires_at LIMIT ${MAX_BATCHES}`,
     );
     for (const { id } of expired.rows) await db.query('SELECT app.close_batch($1)', [id]);

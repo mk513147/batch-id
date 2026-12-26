@@ -30,7 +30,7 @@ Google does not guarantee the licence of each image and asks users to verify it.
 
 ## Recreating the set
 
-`npm run dataset:download` downloads the listed photos and checks them. To select again, download these files from `https://storage.googleapis.com/openimages/` into one folder, and pass that folder to `scripts/dataset/select_images.py`:
+`npm run dataset:download` downloads the listed photos and checks them. To select again, download these files from `https://storage.googleapis.com/openimages/` into one folder, and pass that folder to `scripts/dataset/select_images.py`, which needs only Python 3.13:
 
 - `v5/validation-annotations-bbox.csv`
 - `2018_04/validation/validation-images-with-rotation.csv`

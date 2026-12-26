@@ -86,7 +86,7 @@ describe('quota limits', () => {
   it("rejects another user's batch and closed batches", async () => {
     const batch = await createBatch();
     expect((await reserve(batch, 1, { user: await createUser() })).outcome).toBe('batch_closed');
-    await pool.query("UPDATE app.upload_batches SET status = 'submitted' WHERE id = $1", [batch]);
+    await pool.query("UPDATE app.upload_batches SET status = 'deleting' WHERE id = $1", [batch]);
     expect((await reserve(batch, 1)).outcome).toBe('batch_closed');
   });
 });
@@ -165,7 +165,7 @@ describe('ownership', () => {
   it("cannot attach an image to another user's batch", async () => {
     const batch = await createBatch();
     const insert = pool.query(
-      "INSERT INTO app.images (batch_id, user_id, original_name, format, content_sha256) VALUES ($1, $2, 'a.jpg', 'jpeg', $3)",
+      "INSERT INTO app.images (batch_id, user_id, original_name, status, content_sha256) VALUES ($1, $2, 'a.jpg', 'ready', $3)",
       [batch, await createUser(), Buffer.alloc(32)],
     );
     await expect(insert).rejects.toThrow(/foreign key/);

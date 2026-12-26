@@ -11,10 +11,9 @@ import { createAuthenticated, createCurrentSessionReader, createSessionReader } 
 import { createSupabaseAuth } from '../modules/auth/supabase-auth.ts';
 import { deleteBatchFiles } from '../modules/batches/cleanup.ts';
 import { prepareDownload } from '../modules/batches/download.ts';
-import { createUploadReceiver } from '../modules/batches/receive-upload.ts';
-import { batchRoutes, type UploadBody } from '../modules/batches/routes.ts';
+import { batchRoutes } from '../modules/batches/routes.ts';
 import { healthRoutes } from '../modules/health/routes.ts';
-import { photoRoutes } from '../modules/photos/routes.ts';
+import { photoRoutes, type UploadBody } from '../modules/photos/routes.ts';
 import { presetRoutes } from '../modules/presets/routes.ts';
 import type { ObjectStorage } from '../storage/object-storage.ts';
 import { errorHandler, notFound, requestContext, requireTrustedOrigin } from './middleware.ts';
@@ -67,11 +66,9 @@ export function createApp(deps: AppDependencies): Express {
       authenticated,
       requireCurrentSession,
       limiter: uploadLimiter,
-      uploadBody,
       sendBody,
       deleteFiles: (batchId) => deleteBatchFiles(useDatabase, storage, logger, batchId),
       prepareDownload: (userId, batchId) => prepareDownload(useDatabase, storage, userId, batchId),
-      receiveUpload: createUploadReceiver({ useDatabase, storage, logger }),
     }),
   );
 

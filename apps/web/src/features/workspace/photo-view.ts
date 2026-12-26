@@ -41,7 +41,7 @@ export interface PhotoView {
   flags: PhotoFlag[];
   edited: boolean;
   /** The finished version on the server, which can be older than the crop shown. */
-  finished: { photoId: string; format: OutputFormat; bytes: number | null } | null;
+  finished: { photoId: string; format: OutputFormat; bytes: number } | null;
   /** Whether the finished version matches what is shown. */
   saved: boolean;
 }
@@ -64,7 +64,7 @@ export function viewPhotos(batch: Batch, { photos, order, preset }: LocalWork): 
   const all = [...new Set([...order, ...stored.keys()])].filter((fingerprint) => local.has(fingerprint) || stored.has(fingerprint));
   return all.map((fingerprint): PhotoView => {
     const [mine, theirs] = [local.get(fingerprint), stored.get(fingerprint)];
-    const output = theirs?.output?.status === 'ready' ? theirs.output : null;
+    const output = theirs?.output ?? null;
     const finished = theirs && output ? { photoId: theirs.id, format: output.format, bytes: output.bytes } : null;
     const prepared = mine?.prepared ?? null;
     const flags = prepared ? [...prepared.flags] : [];

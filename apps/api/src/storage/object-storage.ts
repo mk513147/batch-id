@@ -1,7 +1,7 @@
 /** Private file storage. Keys are random, internal and never sent to clients. */
 export interface ObjectStorage {
   /** Streams a file of known length. Throws ChecksumMismatchError if it does not match `sha256` (hex). */
-  put(key: string, body: ReadableStream, options: { sha256?: string | undefined }): Promise<void>;
+  put(key: string, body: ReadableStream, options: { sha256: string }): Promise<void>;
   /** Reads the first `length` bytes, or fewer if the file is shorter. */
   readStart(key: string, length: number): Promise<Uint8Array>;
   /** Opens a file for sending, or returns null if it is gone. */

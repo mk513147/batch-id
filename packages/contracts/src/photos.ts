@@ -17,30 +17,20 @@ export type PhotoFlag = z.infer<typeof photoFlagSchema>;
 export const outputFormatSchema = z.enum(['jpeg', 'png']);
 export type OutputFormat = z.infer<typeof outputFormatSchema>;
 
-/** The final photo. It is removed whenever the crop changes, so it always matches the current crop. */
-export const photoOutputSchema = z.object({
-  status: z.enum(['rendering', 'ready', 'failed']),
-  format: outputFormatSchema,
-  /** Null until it is ready. */
-  bytes: z.number().int().nullable(),
-});
-
 export const photoSchema = z.object({
   id: z.uuid(),
   /** SHA-256 of the original in hex, which is how the web app recognises it when it is chosen again. */
   fingerprint: z.string(),
   name: z.string(),
-  /** `pending`: the batch has not been submitted yet. `failed`: the file cannot be processed. */
-  status: z.enum(['pending', 'processing', 'ready', 'needs_review', 'failed', 'skipped']),
+  /** `skipped`: the user has taken the finished photo out of the batch. */
+  status: z.enum(['ready', 'skipped']),
   flags: z.array(photoFlagSchema),
-  /** Size of the original, turned the right way up. Null until it has been analysed. */
+  /** Size of the original, turned the right way up. Null without a crop. */
   size: z.object({ width: z.number().int(), height: z.number().int() }).nullable(),
+  /** Null after the size of the batch has changed. */
   crop: cropSchema.nullable(),
-  /** Whether the crop differs from the automatic one. */
-  edited: z.boolean(),
-  hasFace: z.boolean(),
-  hasPreview: z.boolean(),
-  output: photoOutputSchema.nullable(),
+  /** The finished photo. Null when it was taken out, or made in another size. */
+  output: z.object({ format: outputFormatSchema, bytes: z.number().int() }).nullable(),
 });
 export type Photo = z.infer<typeof photoSchema>;
 
@@ -60,7 +50,7 @@ export const presetSchema = z.object({
 export type Preset = z.infer<typeof presetSchema>;
 export const presetsSchema = z.array(presetSchema);
 
-/** The eyes sit a little below the middle of the head. Same share as in the image worker's analysis.py. */
+/** The eyes sit a little below the middle of the head. Same share as in the web app's analysis.ts. */
 export const EYES_FROM_CROWN = 1.1 / 2.1;
 
 /** Limits match the checks on app.crop_presets. */
@@ -84,17 +74,7 @@ export const newPresetSchema = z
   );
 export type NewPreset = z.infer<typeof newPresetSchema>;
 
-/** Used to process a batch and to change its size later. */
-export const chooseSizeInputSchema = z.object({ presetId: z.uuid() });
-export const saveCropInputSchema = z.object({ crop: cropEditSchema });
-export const skipPhotoInputSchema = z.object({ skipped: z.boolean() });
-export const exportInputSchema = z.object({
-  format: outputFormatSchema,
-  /** Also make photos that have fewer pixels than the output, by enlarging them. */
-  enlarge: z.boolean(),
-});
-export type ExportInput = z.infer<typeof exportInputSchema>;
-
+/** SHA-256 in hex. */
 export const fingerprintSchema = z.string().regex(/^[0-9a-f]{64}$/);
 
 /** What the browser says about a finished photo. Its file is checked against the size and format. */
@@ -112,7 +92,8 @@ export const finishedPhotoSchema = z.object({
 });
 export type FinishedPhoto = z.infer<typeof finishedPhotoSchema>;
 
-/** Finished photos are sent as the raw file, with these headers and UPLOAD_CONTENT_TYPE. */
+/** Finished photos are sent as the raw file, with this content type and these headers. */
+export const UPLOAD_CONTENT_TYPE = 'application/octet-stream';
 export const saveHeadersSchema = z.object({
   /** A FinishedPhoto as URI-encoded JSON, because headers cannot carry every character. */
   'x-photo-details': z

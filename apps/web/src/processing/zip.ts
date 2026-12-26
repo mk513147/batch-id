@@ -2,7 +2,7 @@
  * Reads photos from untrusted ZIP files. Names in the archive are used only for display, so paths such as
  * "../../x" have no effect. Archives inside archives are never opened.
  */
-import { cleanName, detectFormat, SIGNATURE_BYTES, type ArchiveFileRejection, type PhotoFormat, type Rejection } from '@batch-id/contracts';
+import { cleanName, detectFormat, SIGNATURE_BYTES, type PhotoFormat } from '@batch-id/contracts';
 import { crc32 } from './crc32.ts';
 
 // A plan allows far fewer photos. This also leaves room for other files in the archive.
@@ -17,11 +17,14 @@ const [STORED, DEFLATED] = [0, 8];
 /** Files that operating systems add without the user knowing. */
 const SYSTEM_FILES = new Set(['thumbs.db', 'desktop.ini']);
 
+export type ArchiveProblem = 'invalid_archive' | 'archive_too_large' | 'archive_too_many_files';
+export type ArchiveFileProblem = 'unsupported_type' | 'file_too_large' | 'encrypted' | 'damaged';
+
 /** The whole archive is refused. */
 export class ArchiveError extends Error {
-  readonly reason: Rejection;
+  readonly reason: ArchiveProblem;
 
-  constructor(reason: Rejection) {
+  constructor(reason: ArchiveProblem) {
     super(reason);
     this.reason = reason;
   }
@@ -29,9 +32,9 @@ export class ArchiveError extends Error {
 
 /** One file in the archive is refused. */
 export class ArchiveFileError extends Error {
-  readonly reason: ArchiveFileRejection;
+  readonly reason: ArchiveFileProblem;
 
-  constructor(reason: ArchiveFileRejection) {
+  constructor(reason: ArchiveFileProblem) {
     super(reason);
     this.reason = reason;
   }
@@ -67,7 +70,7 @@ export async function openArchive(zip: Blob, limits: ArchiveLimits) {
   // Unpacking stops at the declared size, so a false one cannot get past this.
   if (entries.reduce((sum, entry) => sum + entry.size, 0) > limits.maxTotalBytes) throw new ArchiveError('archive_too_large');
   const photos: ArchivePhoto[] = [];
-  const rejected: { name: string; reason: ArchiveFileRejection }[] = [];
+  const rejected: { name: string; reason: ArchiveFileProblem }[] = [];
   for (const entry of entries) {
     if (entry.path.endsWith('/') || isSystemFile(entry.path)) continue;
     const name = cleanName(entry.path);

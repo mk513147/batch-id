@@ -40,7 +40,7 @@ Requests other than GET, HEAD and OPTIONS must send an `Origin` header equal to 
 
 ## Endpoints
 
-Photos are prepared in the browser, which saves finished ones in an `open` batch. Endpoints marked *old* belong to processing on the server. The app no longer uses them, and they will be removed with the image worker.
+Photos are prepared in the browser, which saves finished ones in an `open` batch.
 
 | Endpoint | Purpose |
 |---|---|
@@ -60,15 +60,13 @@ Photos are prepared in the browser, which saves finished ones in an `open` batch
 | `DELETE /api/presets/:id` | Removes one of the user's own sizes. Batches that use it keep it |
 | `POST /api/batches` | `{ requestKey }`, a UUID. Repeating it returns the same batch |
 | `GET /api/batches` | Batch history, newest first, 20 at a time. Pass `next` as `?before=` for older ones |
-| `GET /api/batches/:id` | The batch, its uploads and its photos. Poll it while an upload is `extracting`, a photo is `processing` or a final photo is `rendering` |
-| `POST /api/batches/:id/process` | *Old.* `{ presetId }`. Closes the batch to uploads and queues its photos. Repeating it with the same size changes nothing |
-| `PUT /api/batches/:id/size` | `{ presetId }`. Sets the photo size, which must happen before saving. Finished photos of another size are removed. *Old:* in a `submitted` batch, crops all photos again |
+| `GET /api/batches/:id` | The batch, its photo size and its photos. Poll it while it is `deleting` |
+| `PUT /api/batches/:id/size` | `{ presetId }`. Sets the photo size, which must happen before saving. Finished photos of another size are removed |
 | `PUT /api/batches/:id/photos/:fingerprint` | Save a finished photo. See below |
-| `POST /api/batches/:id/export` | *Old.* `{ format, enlarge }`. Makes the final photos that do not exist yet in this format |
-| `GET /api/batches/:id/download` | All final photos as one ZIP file |
-| `DELETE /api/batches/:id` | Delete the batch and all its files. See below |
-| `PUT /api/batches/:id/uploads/:key` | *Old.* Upload one photo or ZIP. See below |
-| `DELETE /api/batches/:id/uploads/:key` | *Old.* Cancel an unfinished upload. Finished uploads are returned unchanged |
+| `GET /api/batches/:id/photos/:photoId/output` | A finished photo, as a download |
+| `DELETE /api/batches/:id/photos/:photoId/output` | Take a finished photo out of the batch. Returns the photo |
+| `GET /api/batches/:id/download` | All finished photos as one ZIP file |
+| `DELETE /api/batches/:id` | Delete the batch and all its files. Returns the batch, whose status is described below |
 
 All `/api/batches` endpoints require a session. Another user's batch is reported as `NOT_FOUND`.
 
@@ -79,7 +77,6 @@ Sessions are HttpOnly cookies. Except for sign-out, `/api/auth` requests are lim
 | Status | Meaning |
 |---|---|
 | `open` | Accepts finished photos until it expires |
-| `submitted` | *Old.* Processed on the server |
 | `deleting` | Expired or deleted by the user. Nothing in it can be opened any more, but not all files are gone yet |
 | `deleted` | Storage has confirmed the deletion of every file. `deletedAt` says when |
 
@@ -96,70 +93,17 @@ Sessions are HttpOnly cookies. Except for sign-out, `/api/auth` requests are lim
 - **Checks:** the file must really have the format and the exact pixel size of the batch's photo size, and the plan must allow it. Otherwise nothing is stored or charged.
 - **Counting:** a photo counts towards the month when it is first saved. Saving the same fingerprint again in the same batch replaces it and is free.
 - **Retries** are safe. `INVALID_PHOTO` means the file is wrong and a retry will not help. `BATCH_NOT_READY` means the size was changed elsewhere: load the batch and set the size again.
-- **Expired sessions** are not renewed here. On `UNAUTHENTICATED`, call `GET /api/account`, then retry.
+- **Expired sessions** are not renewed here, nor by the two downloads. On `UNAUTHENTICATED`, call `GET /api/account`, then retry.
+- **Rate limit:** about 300 saved photos, new batches, size changes and ZIP downloads a minute for each user.
 
-`DELETE /api/batches/:id/photos/:photoId/output` takes a finished photo out of the batch.
+## Photos in a batch
 
-## Photo results
-
-| Photo status | Meaning |
+| Field | Meaning |
 |---|---|
-| `pending` | The batch has not been processed yet |
-| `processing` | Waiting for the image worker |
-| `ready` | A crop was found and nothing looks wrong |
-| `needs_review` | A crop exists, but `flags` says what a person should check |
-| `skipped` | Left out of the final photos by the user |
-| `failed` | The file cannot be processed. It no longer counts towards the month |
+| `status` | `ready`, or `skipped` when its finished photo was taken out of the batch |
+| `fingerprint` | SHA-256 of the original. The web app uses it to recognise the photo when it is chosen again |
+| `crop` | `{ centreX, centreY, width, height, angle }`, in pixels of the original. The API keeps it inside the photo. Null after the size of the batch has changed |
+| `output` | `{ format, bytes }` of the finished photo, or null |
+| `flags` | `no_face`, `multiple_faces`, `low_confidence`, `blurry`, `low_resolution`, `excessive_tilt`, `turned_away` and `tight_framing` |
 
-The flags are `no_face`, `multiple_faces`, `low_confidence`, `blurry`, `low_resolution`, `excessive_tilt`, `turned_away` and `tight_framing`.
-
-`low_resolution` follows the current crop. The other flags describe the original.
-
-## Editing photos on the server
-
-*Old,* except for `GET …/output`.
-
-These are below `/api/batches/:id/photos/:photoId`. Except for the files, they return the changed photo.
-
-| Endpoint | Purpose |
-|---|---|
-| `PUT …/crop` | `{ crop: { centreX, centreY, height, angle } }`, in pixels of the original. Marks the photo as checked. The crop is moved or shrunk to stay inside the photo |
-| `DELETE …/crop` | Return to the automatic crop |
-| `POST …/align` | `{ crop }`. Look for the face again, only inside this frame |
-| `PUT …/skipped` | `{ skipped }`. Leave the photo out, or bring it back |
-| `POST …/apply-to-all` | Give all other photos with a face the same head size, position and extra tilt. Returns the batch |
-| `GET …/preview` | Small JPEG for display |
-| `GET …/output` | The final photo, as a download |
-
-Any change to a crop, size or skipped photo removes the final photo, so `output` always matches the crop.
-
-Photos with fewer pixels than the chosen size are exported only with `enlarge: true`.
-
-## Uploading a file
-
-*Old.*
-
-The body is the raw file. `:key` is a UUID chosen by the client for that file.
-
-| Header | Value |
-|---|---|
-| `Content-Type` | `application/octet-stream` |
-| `Content-Length` | Required; browsers set it |
-| `X-Upload-Kind` | `photo` or `archive` |
-| `X-File-Name` | URI-encoded name, used for display only |
-| `X-Content-SHA256` | SHA-256 in hex. Required for photos |
-
-A processed file returns 200 with its `status`, even if it was refused:
-
-| Status | Meaning |
-|---|---|
-| `accepted` | `acceptedCount` photos were added and charged |
-| `rejected` | See `rejection`. Nothing was charged |
-| `extracting` | A ZIP waiting for the image worker |
-| `uploading` | Not finished. Retry with the same key, or cancel it |
-
-- **Retries** with the same key are safe: they never charge twice, and the newest attempt replaces older ones.
-- **Expired sessions** are not renewed here, nor by the photo files and ZIP download above. On `UNAUTHENTICATED`, call `GET /api/account`, then retry.
-- **ZIP results** list refused files in `rejectedFiles`, up to 200.
-- **Rate limit:** about 300 uploads and new batches a minute for each user.
-- **ZIP size:** at most 100 MB, which is Cloudflare's limit for one request, and never more than the plan allows.
+`low_resolution` is calculated from the crop. The other flags come from the browser and describe the original.

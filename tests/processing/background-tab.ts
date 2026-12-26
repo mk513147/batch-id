@@ -1,17 +1,17 @@
 // Measures whether photos are still processed while the user looks at another tab. Opens a Chrome or Edge
 // window for about half a minute. Run: node tests/processing/background-tab.ts [chrome|msedge]
 import { spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { chromium } from 'playwright-core';
-import { launch, serve, work } from './browser.ts';
+import { launch, serve } from './browser.ts';
+import { largePortraits } from './photos.ts';
 
 const SECONDS = 10;
 const name = process.argv[2] ?? 'chrome';
-const photo = existsSync(work) && readdirSync(join(work, 'photos')).find((file) => file.endsWith('.jpg'));
-if (!photo) throw new Error('Record the test photos first: npm run test:processing:record');
+const photo = `${largePortraits[0]}.jpg`;
 
 // Playwright makes every page believe it is visible, so it is only used to find the browser.
 const found = await launch(name);

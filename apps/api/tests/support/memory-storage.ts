@@ -11,7 +11,7 @@ export function createMemoryStorage() {
     async put(key, body, { sha256 }) {
       const content = Buffer.from(await new Response(body).arrayBuffer());
       if (failing.put) throw new Error('storage unavailable');
-      if (sha256 && createHash('sha256').update(content).digest('hex') !== sha256) throw new ChecksumMismatchError(null);
+      if (createHash('sha256').update(content).digest('hex') !== sha256) throw new ChecksumMismatchError(null);
       files.set(key, content);
       await hooks.afterPut?.();
     },

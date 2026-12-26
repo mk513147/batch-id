@@ -21,11 +21,11 @@
 - The API does not trust finished photos: it checks their format, exact pixel size and file size before accepting them.
 - Finished photos are served only through the API, after checking that the session's user owns them. They have no public address.
 - There are no download links that work without a session. Expired and deleted batches stop being served at once, even before their files are gone.
-- Face positions are removed as soon as a batch expires or is deleted, and file names once its files are gone.
+- Crops are removed as soon as a batch expires or is deleted, and file names once its files are gone.
 - The service worker caches only the application's own files. It has no rules for `/api`, and every API response says `no-store`.
 - The web app has a strict Content-Security-Policy: only its own scripts, styles and requests, and no embedding in other sites. `wasm-unsafe-eval` allows WebAssembly, which the face models need, but not generated JavaScript. `blob:` images are previews in the tab's memory.
 - Final photos carry no location, camera or other personal metadata from the original.
-- Every batch, photo and upload query includes the session's user ID. Database constraints also stop files from pointing at another user's batch.
+- Every batch and photo query includes the session's user ID. Database constraints also stop files from pointing at another user's batch.
 - Plan limits and quota are enforced in the database, so parallel saves cannot exceed them.
 - ZIP files are opened in the browser's memory. Paths in the archive have no effect.
 - ZIP limits are checked before unpacking: total unpacked size, number of files (2,000) and size of the file list (1 MB). Nested archives are never opened.
@@ -44,9 +44,6 @@ Known limits:
 - After signing out, a copied access token stays valid until it expires, by default within an hour.
 - The browser chooses a photo's fingerprint, so a dishonest user can replace one saved photo with another for free. The plan's limit of photos per batch still holds.
 - The API reads the start of a finished file, not the picture. Its owner could store a damaged photo, which only they can open.
-- The old upload routes still accept originals, although the app no longer sends any. They go with the image worker.
-- Pillow 13.0.0 has an open advisory (GHSA-rr9w-vmjp-9cg9) in `ImageMath`, reached through TIFF files. This application uses neither. Update when a fix is released.
-- `STORAGE_SECRET_ACCESS_KEY` should belong to an R2 token limited to this one bucket. Only the image worker needs it.
 - `SUPABASE_SECRET_KEY` has full access to the Supabase project. Keep it in `.env` locally and in Workers secrets in production, never in the web app.
 
 The application detects faces only to position them. It must never identify or match people.

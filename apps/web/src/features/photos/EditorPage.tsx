@@ -107,23 +107,19 @@ function ClosedPhoto({ photo }: { photo: PhotoView }) {
             Download this photo
           </DownloadLink>
         )}
-        {batch.status === 'open' && (
-          <>
-            <p className="text-pretty">
-              Only the finished photo is stored. To change it, choose <strong className="break-all">{photo.name}</strong> on your computer
-              again. Your crop comes back with it, and saving it again does not count as another photo.
-            </p>
-            <FilePicker compact onFiles={(files) => void addFiles(files)} />
-            <FileList files={state.files} canRemove={false} onRemove={(key) => workspace.removeFile(key)} />
-            {photo.finished && (
-              <Button look="quiet" disabled={leaveOut.isPending} onClick={() => leaveOut.mutate()}>
-                <Icon name="hide" />
-                Leave this photo out
-              </Button>
-            )}
-            {leaveOut.error && <ErrorNotice error={leaveOut.error} />}
-          </>
+        <p className="text-pretty">
+          Only the finished photo is stored. To change it, choose <strong className="break-all">{photo.name}</strong> on your computer
+          again. Your crop comes back with it, and saving it again does not count as another photo.
+        </p>
+        <FilePicker compact onFiles={(files) => void addFiles(files)} />
+        <FileList files={state.files} canRemove={false} onRemove={(key) => workspace.removeFile(key)} />
+        {photo.finished && (
+          <Button look="quiet" disabled={leaveOut.isPending} onClick={() => leaveOut.mutate()}>
+            <Icon name="hide" />
+            Leave this photo out
+          </Button>
         )}
+        {leaveOut.error && <ErrorNotice error={leaveOut.error} />}
       </div>
     </div>
   );

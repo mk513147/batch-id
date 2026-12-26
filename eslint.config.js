@@ -4,7 +4,7 @@ import globals from 'globals';
 import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
-  { ignores: ['**/dist/**', '**/.wrangler/**', '**/coverage/**', '**/.venv/**', 'storage/**', 'test-results/**'] },
+  { ignores: ['**/dist/**', '**/.wrangler/**', '**/coverage/**', 'storage/**', 'test-results/**'] },
   js.configs.recommended,
   tseslint.configs.recommended,
   {

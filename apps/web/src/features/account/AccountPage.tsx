@@ -30,7 +30,11 @@ export function AccountPage() {
         <Section id="retention-heading" title="How long photos are kept">
           <p>
             On the {plan.name} plan, a batch is deleted {formatDays(plan.retentionDays)} after you create it. You can delete it sooner
-            on its page. Only finished photos are stored. Your originals stay on your computer.
+            on its page.
+          </p>
+          <p className="mt-3">
+            Your originals stay on your computer. We store only the finished photos, each with its file name, crop and warnings, and a
+            fingerprint that recognises the original when you choose it again. The fingerprint cannot be turned back into a photo.
           </p>
           <p className="mt-3 text-graphite">
             Afterwards, only the date, photo size and number of photos remain in your history. Changing plans affects new batches only.

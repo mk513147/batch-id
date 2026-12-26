@@ -5,7 +5,7 @@ Parts 1 to 9 set up Batch ID on a Windows 10 or 11 computer. You do not need any
 Developers can skip to the [reference](#reference-for-developers).
 
 - [Before you start](#before-you-start)
-- [Part 1: Install three programs](#part-1-install-three-programs)
+- [Part 1: Install two programs](#part-1-install-two-programs)
 - [Part 2: Open a command window in the project folder](#part-2-open-a-command-window-in-the-project-folder)
 - [Part 3: Create the databases](#part-3-create-the-databases)
 - [Part 4: Set up sign-in with Supabase](#part-4-set-up-sign-in-with-supabase)
@@ -33,25 +33,23 @@ Developers can skip to the [reference](#reference-for-developers).
 | Piece | What it does |
 |---|---|
 | Node.js | Runs the website and the part that answers it (the "API") |
-| Python | Only for some of the developers' tests. You can skip it to use the app |
 | PostgreSQL | The database: remembers accounts, plans and batches |
 | Supabase | An online service that handles sign-up, passwords and confirmation emails |
 
 **Two passwords and a key.** You will choose two database passwords and copy one secret key. Keep them somewhere safe, such as a password manager. Never send them to anyone or put them in a screenshot.
 
-## Part 1: Install three programs
+## Part 1: Install two programs
 
 Newer versions of these programs exist, and their websites may offer those first. Use the versions below, because the project is built for them.
 
 ### Check what you already have
 
 1. Press the **Windows** key, type `cmd` and press **Enter**. A black window opens. This is the **Command Prompt**: you type a command, press **Enter**, and it answers.
-2. Type each command below and press **Enter** after each one.
+2. Type the command below and press **Enter**.
 
 | Type this | Already installed if you see |
 |---|---|
 | `node --version` | A version starting with `v24.`, from `v24.15` up |
-| `py -3.13 --version` | `Python 3.13.` and a number |
 
 For PostgreSQL, press the **Windows** key and type `SQL Shell`. If **SQL Shell (psql)** appears, it is installed. Version 17 or 18 is fine.
 
@@ -62,16 +60,6 @@ Skip the steps below for anything you already have.
 1. Download [Node.js 24 for Windows](https://nodejs.org/dist/v24.24.0/node-v24.24.0-x64.msi).
 2. Open the downloaded file.
 3. Click **Next** on each screen without changing anything, then **Install**, then **Finish**. If Windows asks for permission, click **Yes**.
-
-### Python 3.13 (optional)
-
-Only some of the developers' tests need this.
-
-1. Download [Python 3.13 for Windows](https://www.python.org/ftp/python/3.13.17/python-3.13.17-amd64.exe).
-2. Open the downloaded file and click **Install Now**.
-3. When it says the setup was successful, click **Close**.
-
-It is fine to have other Python versions as well.
 
 ### PostgreSQL 18
 
@@ -86,9 +74,9 @@ PostgreSQL now starts by itself whenever the computer starts.
 
 ### Check again
 
-Close the Command Prompt and open a new one, because an open window does not notice new programs. Repeat the two commands from the start of this part.
+Close the Command Prompt and open a new one, because an open window does not notice new programs. Repeat the command from the start of this part.
 
-**You should see** a `v24.` version, and a `Python 3.13.` version if you installed Python.
+**You should see** a `v24.` version.
 
 ## Part 2: Open a command window in the project folder
 
@@ -306,7 +294,6 @@ Find the message you see. After changing `.env`, always stop and restart window 
 | What you see | What to do |
 |---|---|
 | `'node' is not recognized` or `'npm' is not recognized` | Close all black windows and open a new one. If it still happens, install Node.js again (Part 1) |
-| `'py' is not recognized`, `Could not run py`, or a message that Python 3.13 was not found | Install Python 3.13 (Part 1), then open a new window |
 | `running scripts is disabled on this system` | You are in PowerShell. Open the window as described in Part 2 |
 | `Could not read package.json` or `Missing script` | The window is in the wrong folder. Open a new one as described in Part 2 |
 | `password authentication failed for user "postgres"` in SQL Shell | The PostgreSQL main password is wrong. Open SQL Shell again and retry |
@@ -344,7 +331,7 @@ Find the message you see. After changing `.env`, always stop and restart window 
 ## Notes
 
 - **Database passwords:** percent-encode special characters in the URLs. The local Workers runtime rejects a URL without a password.
-- **Storage:** needs no setup. `npm run dev:api` simulates the private bucket, and the `STORAGE_` values in `.env.example` already match it.
+- **Storage:** needs no setup. `npm run dev:api` simulates the private bucket, and keeps its files in `apps/api/.wrangler`.
 - **Signing keys:** the API rejects tokens signed with Supabase's legacy shared secret.
 - **Rate limits:** with several users, turn on **Enable IP address forwarding** under [Authentication > Rate Limits](https://supabase.com/dashboard/project/_/auth/rate-limits). Without it, all users share one limit.
 - **Email:** real users need an email (SMTP) provider, because Supabase's built-in emails go only to members of your organization.
@@ -364,22 +351,14 @@ Find the message you see. After changing `.env`, always stop and restart window 
 | `node scripts/make-icons.mjs` | Draw the app icons again after changing `icon.svg` |
 | `npm run db:new -- <name>` | Create an SQL migration |
 | `npm run db:migrate` | Apply migrations to `DATABASE_URL` |
-| `npm run db:rollback` | Undo the last migration. This deletes its tables and their data |
+| `npm run db:rollback` | Undo the last migration. This deletes its tables and their data. Refused for a migration that has no way back |
 | `npm run admin:set-plan -- <email> <plan>` | Assign a plan to a user who has signed in at least once |
-| `npm run worker:setup` | Create the Python environment and download the face models (5 MB), checking their checksums |
-| `npm run worker:run` | Image worker. The app no longer uses it |
-| `npm run worker:check` | Check the image worker's configuration, face models, database and storage connections |
-| `npm run worker:test` | Image worker tests |
-| `npm run worker:test:integration` | Image worker tests against `TEST_DATABASE_URL` |
-| `npm run dataset:download` | Download the test photos for the accuracy tests (about 40 MB) |
-| `npm run worker:test:accuracy` | Measure face detection and cropping on the test photos |
-| `npm run test:processing` | Test photo processing in the browser. See [TESTING.md](TESTING.md#photo-processing-in-the-browser) |
-
-"Worker" in command names means the Python image worker, not Cloudflare Workers.
+| `npm run dataset:download` | Download the test photos for `test:processing` and `test:e2e` (about 40 MB) |
+| `npm run test:processing` | Test photo processing in a browser, and measure its accuracy. See [TESTING.md](TESTING.md#photo-processing-in-the-browser) |
 
 ## Conventions
 
-- **Files:** `kebab-case.ts`, `PascalCase.tsx` for components, `snake_case.py`.
+- **Files:** `kebab-case.ts`, `PascalCase.tsx` for components.
 - **API features** live in `apps/api/src/modules/<feature>`, web features in `apps/web/src/features/<feature>`.
 - **Input:** parse everything untrusted with `parseInput` and use only its return value.
 - **Errors:** throw `AppError` for anything the client should see. Everything else becomes a generic 500.

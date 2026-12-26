@@ -1,11 +1,12 @@
 import { randomUUID } from 'node:crypto';
-import { batchSchema, photoSchema, type Photo } from '@batch-id/contracts';
+import { batchSchema, photoFlagSchema, photoSchema, type Photo } from '@batch-id/contracts';
+import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { startFakeSupabase } from '../support/fake-supabase.ts';
 import { finishedFile, newFingerprint, savePhoto, sizedBatch, type SaveOptions } from '../support/finished-photo.ts';
 import { createMemoryStorage } from '../support/memory-storage.ts';
 import { signIn, type TestUser } from '../support/session.ts';
-import { createTestApp } from '../support/test-app.ts';
+import { createTestApp, WEB_ORIGIN } from '../support/test-app.ts';
 import { createTestDatabase } from './test-database.ts';
 
 const useDatabase = createTestDatabase();
@@ -68,18 +69,17 @@ describe('saving a finished photo', () => {
       flags: ['blurry'],
       size: { width: 2000, height: 3000 },
       crop: { centreX: 1000, centreY: 1400, height: 1000, angle: 2 },
-      output: { status: 'ready', format: 'jpeg', bytes: content.length },
+      output: { format: 'jpeg', bytes: content.length },
     });
     expect(await usage()).toEqual({ used: 1, reserved: 0 });
     const file = await user.agent.get(`/api/batches/${batchId}/photos/${photo.id}/output`);
     expect((file.body as Buffer).equals(content)).toBe(true);
-    expect(file.headers['content-disposition']).toContain('.jpg');
+    expect(file.headers).toMatchObject({ 'content-type': 'image/jpeg', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
+    expect(file.headers['content-disposition']).toContain("filename*=UTF-8''Zo%C3%AB");
     expect((await user.agent.get(`/api/batches/${batchId}/download`)).status).toBe(200);
     const [storageKey] = [...storage.files.keys()];
     expect(JSON.stringify(await getBatch()) + logs()).not.toContain(storageKey);
     expect(logs()).not.toContain('Zo');
-    // The original stays with the user, so nothing is known about its format or the face.
-    expect(await sql('SELECT format, detection FROM app.images WHERE batch_id = $1', [batchId])).toEqual([{ format: null, detection: null }]);
   });
 
   it('replaces the earlier version of a photo for free', async () => {
@@ -101,10 +101,28 @@ describe('saving a finished photo', () => {
     expect(await sql('SELECT 1 FROM app.stored_objects WHERE batch_id = $1 AND delete_after IS NULL', [batchId])).toHaveLength(1);
   });
 
+  it('reports a file that storage no longer has', async () => {
+    const { id } = await save();
+    storage.files.clear();
+    expect((await user.agent.get(`/api/batches/${batchId}/photos/${id}/output`)).status).toBe(404);
+  });
+
+  it('knows every flag the database allows', async () => {
+    const [row] = await sql("SELECT pg_get_constraintdef(oid) AS def FROM pg_constraint WHERE conname = 'images_quality_flags_check'");
+    const allowed = [...row!.def.matchAll(/'(\w+)'/g)].map((match: RegExpMatchArray) => match[1]);
+    expect(new Set(allowed)).toEqual(new Set(photoFlagSchema.options));
+  });
+
   it('keeps the crop inside the photo', async () => {
     const photo = await save({ details: { crop: { centreX: 0, centreY: 0, height: 90_000, angle: 0 } } });
     expect(photo.crop!.width).toBe(2000);
     expect(photo.crop!.centreX).toBe(1000);
+  });
+
+  it('reports a crop with fewer pixels than the finished photo', async () => {
+    const flagsOf = async (height: number) => (await save({ details: { crop: { centreX: 1000, centreY: 1400, height, angle: 0 } } })).flags;
+    expect(await flagsOf(531)).toEqual([]);
+    expect(await flagsOf(530)).toEqual(['low_resolution']);
   });
 
   it('can be saved again after being taken out', async () => {
@@ -114,7 +132,7 @@ describe('saving a finished photo', () => {
     expect(photoSchema.parse(res.body.data)).toMatchObject({ status: 'skipped', output: null });
     expect((await user.agent.get(`/api/batches/${batchId}/photos/${id}/output`)).status).toBe(404);
     expect((await user.agent.get(`/api/batches/${batchId}/download`)).status).toBe(404);
-    expect((await save({ fingerprint })).output!.status).toBe('ready');
+    expect((await save({ fingerprint })).output).not.toBeNull();
     expect(await usage()).toEqual({ used: 1, reserved: 0 });
   });
 });
@@ -200,10 +218,14 @@ describe('limits', () => {
   });
 
   it('limits how often a user can save', async () => {
-    const uploadLimiter = { limit: async () => ({ success: false }) };
+    const keys: string[] = [];
+    // Creating the batch and choosing its size count as well.
+    const uploadLimiter = { limit: async ({ key }: { key: string }) => ({ success: keys.push(key) < 3 }) };
     ({ app } = createTestApp({ env: { SUPABASE_URL: supabase.url }, useDatabase, uploadLimiter }));
     user = await signIn(app, supabase);
+    ({ batchId } = await sizedBatch(user));
     expect(await refusal()).toEqual([429, 'RATE_LIMITED']);
+    expect(new Set(keys)).toEqual(new Set([`user:${user.id}`]));
   });
 });
 
@@ -247,7 +269,7 @@ describe('photo size', () => {
   it('removes finished photos of the old size, which are then replaced for free', async () => {
     const fingerprint = newFingerprint();
     await save({ fingerprint });
-    expect((await change(presetId)).body.data.photos[0].output.status).toBe('ready');
+    expect((await change(presetId)).body.data.photos[0].output).not.toBeNull();
     const batch = batchSchema.parse((await change(SQUARE)).body.data);
     expect(batch).toMatchObject({ status: 'open', preset: { id: SQUARE }, photos: [{ output: null, crop: null }] });
     expect(await refusal({ fingerprint })).toEqual([409, 'BATCH_NOT_READY']);
@@ -270,11 +292,17 @@ describe('access', () => {
     expect((await savePhoto(other, batchId, presetId)).status).toBe(404);
     expect((await other.agent.get(`/api/batches/${batchId}/photos/${id}/output`)).status).toBe(404);
     expect((await other.agent.delete(`/api/batches/${batchId}/photos/${id}/output`)).status).toBe(404);
+    expect((await other.agent.get(`/api/batches/${batchId}`)).status).toBe(404);
+    // Another batch of the same user is no way in either.
+    const own = await user.createBatch();
+    expect((await user.agent.get(`/api/batches/${own}/photos/${id}/output`)).status).toBe(404);
     expect((await other.agent.put(`/api/batches/${batchId}/size`).send({ presetId: SQUARE })).status).toBe(404);
-    expect((await getBatch()).photos[0]!.output!.status).toBe('ready');
+    expect((await getBatch()).photos[0]!.output).not.toBeNull();
   });
 
-  it('requires our own origin and an open batch', async () => {
+  it('requires a session, our own origin and an open batch', async () => {
+    const path = `/api/batches/${batchId}/photos/${newFingerprint()}`;
+    expect((await request(app).put(path).set('Origin', WEB_ORIGIN)).status).toBe(401);
     expect((await put().set('Origin', 'https://evil.example')).status).toBe(403);
     const { id } = await save();
     await sql("UPDATE app.upload_batches SET created_at = now() - interval '2 days', expires_at = now() WHERE id = $1", [batchId]);

@@ -1,4 +1,4 @@
-/** Port of services/worker/src/batchid_worker/vision/analysis.py. Constants must stay equal to that file. */
+/** Decides from the faces found how to crop a photo, and what a person should check. */
 import { type Crop, fitCrop, type PhotoFlag, type Preset, type Size } from '@batch-id/contracts';
 import { type Face, type FaceFinder, faceSize } from './faces.ts';
 import { blur, cut, type Pixels, type Point } from './pixels.ts';

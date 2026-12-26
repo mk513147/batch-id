@@ -65,10 +65,7 @@ export const photoOf = (overrides: Partial<Photo> = {}): Photo => ({
   flags: [],
   size: { width: 2000, height: 3000 },
   crop: { centreX: 1000, centreY: 1500, width: (1000 * 413) / 531, height: 1000, angle: 0 },
-  edited: false,
-  hasFace: true,
-  hasPreview: false,
-  output: { status: 'ready', format: 'jpeg', bytes: 81_200 },
+  output: { format: 'jpeg', bytes: 81_200 },
   ...overrides,
 });
 export const batchOf = (photos: Photo[], overrides: Partial<Batch> = {}): Batch => ({
@@ -77,7 +74,6 @@ export const batchOf = (photos: Photo[], overrides: Partial<Batch> = {}): Batch 
   createdAt: '2026-12-24T10:00:00Z',
   expiresAt: '2099-01-01T10:00:00Z',
   deletedAt: null,
-  uploads: [],
   photos,
   preset: PRESETS[0]!,
   ...overrides,
@@ -146,7 +142,7 @@ export function saveReplies(batch: Batch, seeds: number[]): Parameters<typeof st
   const save = (fingerprint: string) => (init: RequestInit) => {
     const headers = init.headers as Record<string, string>;
     const { crop, name, format } = finishedPhotoSchema.parse(JSON.parse(decodeURIComponent(headers['X-Photo-Details']!)));
-    const output = { status: 'ready', format, bytes: (init.body as Blob).size } as const;
+    const output = { format, bytes: (init.body as Blob).size } as const;
     const photo = photoOf({ ...saved.get(fingerprint), fingerprint, name, crop: { ...crop, width: 1 }, output });
     saved.set(fingerprint, photo);
     return { data: photo };

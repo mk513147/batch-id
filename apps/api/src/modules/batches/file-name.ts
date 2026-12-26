@@ -1,16 +1,3 @@
-import { cleanName } from '@batch-id/contracts';
-
-/** Reads the name of an uploaded file from its header. */
-export function displayName(encoded: string): string {
-  let name: string;
-  try {
-    name = decodeURIComponent(encoded);
-  } catch {
-    name = '';
-  }
-  return cleanName(name);
-}
-
 /** A name for a final photo that every operating system accepts. */
 export function outputName(photoName: string, format: string): string {
   const base = photoName

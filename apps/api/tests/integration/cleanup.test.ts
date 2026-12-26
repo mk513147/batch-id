@@ -23,7 +23,7 @@ beforeAll(async () => {
   supabase = await startFakeSupabase();
   // Files left by other tests belong to storage that no longer exists, and would fill up each run.
   await sql('UPDATE app.stored_objects SET deleted_at = now() WHERE deleted_at IS NULL');
-  await sql("UPDATE app.upload_batches SET expires_at = greatest(created_at, now()) + interval '1 day' WHERE status IN ('open', 'submitted')");
+  await sql("UPDATE app.upload_batches SET expires_at = greatest(created_at, now()) + interval '1 day' WHERE status = 'open'");
 });
 afterAll(() => supabase.close());
 beforeEach(async () => {
@@ -50,7 +50,7 @@ const makeDue = (limit = 100) =>
 const rowsLeft = async () =>
   (
     await sql(
-      `SELECT (SELECT count(*) FROM app.images WHERE batch_id = $1) + (SELECT count(*) FROM app.uploads WHERE batch_id = $1)
+      `SELECT (SELECT count(*) FROM app.images WHERE batch_id = $1)
          + (SELECT count(*) FROM app.stored_objects WHERE batch_id = $1) AS count`,
       [batchId],
     )
@@ -116,15 +116,6 @@ describe('cleanup', () => {
     await sql('UPDATE app.quota_reservations SET expires_at = now() WHERE batch_id = $1', [batchId]);
     await run();
     expect([storage.files.size, await usage()]).toEqual([0, { used: 0, reserved: 0 }]);
-  });
-
-  it('ends abandoned uploads', async () => {
-    storage.failing.put = true;
-    expect((await user.addFile(batchId)).status).toBe(503);
-    await makeDue();
-    await run();
-    expect(await sql('SELECT status, rejection FROM app.uploads WHERE batch_id = $1', [batchId])).toEqual([{ status: 'rejected', rejection: 'timed_out' }]);
-    expect(await usage()).toEqual({ used: 0, reserved: 0 });
   });
 
   it('can run several times at once', async () => {

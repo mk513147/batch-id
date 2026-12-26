@@ -73,7 +73,6 @@ const Problem = ({ text }: { text: string }) => (
 /** Everything after that: check, save and download. */
 function YourPhotos() {
   const { batch, workspace, state, photos, preset } = useWorkspace();
-  const open = batch.status === 'open';
   const waiting = photos.filter((photo) => photo.status === 'waiting').length;
   const isDone = photos.some((photo) => photo.finished) && unsavedPhotos(photos).length === 0;
 
@@ -102,11 +101,6 @@ function YourPhotos() {
     <div className="space-y-8">
       <Steps step={isDone ? 'Download' : 'Check'} />
       <PageHeader title="Your photos" text={`Deleted automatically ${formatDateTime(batch.expiresAt)}.`} />
-      {!open && (
-        <p className="rounded-control bg-mist px-4 py-3">
-          This batch was made with an earlier version of Batch ID and can no longer be changed. Finished photos can be downloaded.
-        </p>
-      )}
       {state.problem && <Problem text={state.problem} />}
       {waiting > 0 && preset && (
         <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 rounded-panel bg-butter p-5">
@@ -123,33 +117,29 @@ function YourPhotos() {
           <PhotoGrid />
         </div>
         <div className="min-w-0 lg:col-span-4 lg:col-start-9 lg:row-start-2">
-          {open && (
-            <>
-              <details className="disclosure border-t border-line">
-                <summary>Change the photo size: {preset?.name}</summary>
-                <div className="pb-5">
-                  <SizeForm
-                    key={preset?.id}
-                    current={preset}
-                    isChange
-                    onChoose={(chosen) => void changeSize(chosen)}
-                    submitLabel="Change size"
-                    note="Crops all photos again. This replaces your changes."
-                  />
-                </div>
-              </details>
-              <details className="disclosure border-y border-line" open={photos.some((photo) => photo.status === 'missing') || undefined}>
-                <summary>Add photos</summary>
-                <div className="space-y-4 pb-5">
-                  <p className="text-graphite">
-                    Also for a photo from this batch that you want to change: choose its original again, and your crop comes back.
-                  </p>
-                  <FilePicker compact onFiles={(files) => void addFiles(files)} />
-                  <FileList files={state.files} canRemove={false} onRemove={(key) => workspace.removeFile(key)} />
-                </div>
-              </details>
-            </>
-          )}
+          <details className="disclosure border-t border-line">
+            <summary>Change the photo size: {preset?.name}</summary>
+            <div className="pb-5">
+              <SizeForm
+                key={preset?.id}
+                current={preset}
+                isChange
+                onChoose={(chosen) => void changeSize(chosen)}
+                submitLabel="Change size"
+                note="Crops all photos again. This replaces your changes."
+              />
+            </div>
+          </details>
+          <details className="disclosure border-y border-line" open={photos.some((photo) => photo.status === 'missing') || undefined}>
+            <summary>Add photos</summary>
+            <div className="space-y-4 pb-5">
+              <p className="text-graphite">
+                Also for a photo from this batch that you want to change: choose its original again, and your crop comes back.
+              </p>
+              <FilePicker compact onFiles={(files) => void addFiles(files)} />
+              <FileList files={state.files} canRemove={false} onRemove={(key) => workspace.removeFile(key)} />
+            </div>
+          </details>
           <div className="mt-6">
             <DeleteBatchButton batchId={batch.id} />
           </div>

@@ -33,7 +33,7 @@ function setup(photos: Photo[] = [], options: { account?: Account } = {}) {
         fingerprint,
         name: details.name,
         crop: { ...details.crop, width: 1 },
-        output: { status: 'ready', format: details.format, bytes: file.size },
+        output: { format: details.format, bytes: file.size },
       }),
     ),
     removeFinished: vi.fn(async (id: string) => ({ ...batch.photos.find((photo) => photo.id === id)!, status: 'skipped' as const, output: null })),

@@ -16,7 +16,7 @@ const env = loadEnv(bindings);
 const logger = createLogger(env.LOG_LEVEL, { write: (line) => console.log(line.trimEnd()) });
 
 /**
- * Files not accepted within an hour are deleted (`begin_upload`, `begin_save`). An upload must end before that, or it
+ * Files not accepted within an hour are deleted (`begin_save`). An upload must end before that, or it
  * could be stored after its deletion and stay behind.
  */
 const LONGEST_UPLOAD_MS = 50 * 60 * 1000;

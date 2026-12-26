@@ -17,7 +17,7 @@
   "assets": {
     "directory": "../web/dist",
     "not_found_handling": "single-page-application",
-    // /storage exists only in development, where the image worker reaches the simulated bucket through it.
+    // /storage exists only in development. See apps/api/dev/worker.ts.
     "run_worker_first": ["/api/*", "/storage/*"]
   },
   // Deletes expired batches and files whose time is up.

@@ -1,12 +1,13 @@
-import { execFileSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import pg from 'pg';
+import sharp from 'sharp';
 import type { Browser, BrowserContext, Page } from 'playwright-core';
 import { afterAll, beforeAll, beforeEach, expect, it, onTestFailed } from 'vitest';
 import { testDatabaseUrl } from '../../apps/api/tests/integration/test-database.ts';
+import { listEntries, readEntry } from '../../apps/web/src/processing/zip.ts';
 import { launchBrowser } from '../../scripts/browser.mjs';
-import { ORIGIN, python, startSystem } from './system.ts';
+import { ORIGIN, startSystem } from './system.ts';
 
 const photoFile = (id: string) => join(import.meta.dirname, '../fixtures/dataset/images', `${id}.jpg`);
 const PORTRAIT = photoFile('2c4657c4bdff9441');
@@ -136,23 +137,19 @@ it('downloads the finished photos, one by one and together', async () => {
   };
   const zip = await save('Download 2 photos as a ZIP file');
   expect(zip.name).toBe('photos.zip');
-  // Checks every checksum, then the size and DPI of each photo.
-  const check = `
-import sys, zipfile
-from PIL import Image
-archive = zipfile.ZipFile(sys.argv[1])
-assert archive.testzip() is None
-for name in archive.namelist():
-    image = Image.open(archive.open(name)); image.load()
-    print(name, *image.size, round(image.info["dpi"][0]))
-image = Image.open(sys.argv[2]); image.load(); print(*image.size)`;
   const photo = await save('Download 2c4657c4bdff9441.jpg');
-  const report = execFileSync(python, ['-I', '-c', check, zip.path, photo.path], { encoding: 'utf8' });
-  expect(report.trim().split(/\r?\n/).toSorted()).toEqual([
-    '010d9a7f0d2e0622.jpg 413 531 300',
-    '2c4657c4bdff9441.jpg 413 531 300',
-    '413 531',
-  ]);
+  // Reads every pixel, so a damaged file fails.
+  const describePhoto = async (content: Uint8Array) => {
+    const { format, density } = await sharp(content).metadata();
+    const { info } = await sharp(content, { failOn: 'warning' }).raw().toBuffer({ resolveWithObject: true });
+    return `${format} ${info.width} ${info.height} ${density}`;
+  };
+  const archive = new Blob([readFileSync(zip.path)]);
+  const contents: string[] = [];
+  // Also verifies the checksums.
+  for (const entry of await listEntries(archive)) contents.push(`${entry.path} ${await describePhoto(await readEntry(archive, entry))}`);
+  expect(contents.toSorted()).toEqual(['010d9a7f0d2e0622.jpg jpeg 413 531 300', '2c4657c4bdff9441.jpg jpeg 413 531 300']);
+  expect(await describePhoto(readFileSync(photo.path))).toBe('jpeg 413 531 300');
 });
 
 it('opens a saved photo with its crop when the original is chosen again after a reload', async () => {

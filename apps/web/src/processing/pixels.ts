@@ -1,4 +1,4 @@
-/** The few image operations the face models need, matching the OpenCV calls in the Python worker. */
+/** The few image operations the face models need. They match those of OpenCV, with which the limits were chosen. */
 
 /** RGBA, as canvases give it. The alpha channel is ignored. */
 export interface Pixels {

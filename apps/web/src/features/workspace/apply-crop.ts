@@ -1,4 +1,4 @@
-import { fitCrop, moveCrop, normalAngle, type Crop, type Size } from './crop.ts';
+import { fitCrop, moveCrop, normalAngle, type Crop, type Size } from '@batch-id/contracts';
 
 type Point = [number, number];
 
