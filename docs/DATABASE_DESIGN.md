@@ -16,7 +16,7 @@ The schema is defined by the files in `db/migrations`. All tables are in the `ap
 | Table | Purpose |
 |---|---|
 | `plans` | Limits, retention and output formats |
-| `users` | One row per Supabase Auth user, with the same ID |
+| `users` | One row per Supabase Auth user, with the same ID. `is_admin` opens the admin page and is set only from the command line |
 | `subscriptions` | Plan history. At most one active row per user |
 | `usage_records` | Photos used and reserved per user and calendar month (UTC) |
 | `quota_reservations` | Quota held for one photo while it is being saved, and what was charged |

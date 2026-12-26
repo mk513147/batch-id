@@ -1,7 +1,7 @@
 import type { Preset } from '@batch-id/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { Button } from '../../components/Button.tsx';
+import { Button, TextButton } from '../../components/Button.tsx';
 import { ErrorNotice } from '../../components/ErrorNotice.tsx';
 import { Loading } from '../../components/Loading.tsx';
 import { CustomSizeForm } from './CustomSizeForm.tsx';
@@ -60,9 +60,9 @@ export function SizeForm({ current, isChange = false, onChoose, submitLabel, not
               ))}
             </select>
             {preset.own && (
-              <button type="button" className="text-link min-h-11" disabled={remove.isPending} onClick={() => remove.mutate(preset.id)}>
+              <TextButton busy={remove.isPending && 'Removing…'} onClick={() => remove.mutate(preset.id)}>
                 Remove this size
-              </button>
+              </TextButton>
             )}
           </div>
           <p className="mt-2 text-graphite">Check the size and rules with whoever asked for the photos.</p>

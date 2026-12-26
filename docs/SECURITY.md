@@ -25,6 +25,7 @@
 - The service worker caches only the application's own files. It has no rules for `/api`, and every API response says `no-store`.
 - The web app has a strict Content-Security-Policy: only its own scripts, styles and requests, and no embedding in other sites. `wasm-unsafe-eval` allows WebAssembly, which the face models need, but not generated JavaScript. `blob:` images are previews in the tab's memory.
 - Final photos carry no location, camera or other personal metadata from the original.
+- Administrators are named only from the command line, by someone with access to the database. The API checks the right on every admin request. The admin page shows email addresses, plans and numbers, never photos or file names. Plan changes are logged with both user IDs.
 - Every batch and photo query includes the session's user ID. Database constraints also stop files from pointing at another user's batch.
 - Plan limits and quota are enforced in the database, so parallel saves cannot exceed them.
 - ZIP files are opened in the browser's memory. Paths in the archive have no effect.

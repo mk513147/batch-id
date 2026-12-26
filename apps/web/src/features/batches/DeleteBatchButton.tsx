@@ -23,7 +23,7 @@ export function DeleteBatchButton({ batchId }: { batchId: string }) {
   };
   return (
     <div className="space-y-3">
-      <Button look="danger" disabled={remove.isPending} onClick={() => void confirmAndRemove()}>
+      <Button look="danger" busy={remove.isPending && 'Deleting…'} onClick={() => void confirmAndRemove()}>
         Delete now
       </Button>
       {remove.error && <ErrorNotice error={remove.error} />}

@@ -13,6 +13,7 @@ export const errorCodeSchema = z.enum([
   'LINK_EXPIRED',
   'LINK_OTHER_BROWSER',
   'RATE_LIMITED',
+  'ADMIN_ONLY',
   'PLAN_NOT_AVAILABLE',
   'BATCH_CLOSED',
   'BATCH_NOT_READY',

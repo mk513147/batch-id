@@ -232,6 +232,89 @@ describe('crop editor', () => {
   });
 });
 
+describe('adjusting in the grid', () => {
+  const picture = (name = '1.png') => screen.getByRole('link', { name: `Edit ${name}` });
+  async function saved(): Promise<Crop> {
+    click('Save 1 photo');
+    await screen.findByText('1 photo ready to download.');
+    return processing.render.mock.lastCall![1];
+  }
+  const mouse = (x: number, y: number) => ({ pointerId: 1, button: 0, pointerType: 'mouse', clientX: x, clientY: y });
+  function drag(target: HTMLElement, x: number, y: number) {
+    fireEvent.pointerDown(target, mouse(200, 200));
+    fireEvent.pointerMove(target, mouse(200 + x, 200 + y));
+    fireEvent.pointerUp(target, mouse(200 + x, 200 + y));
+    fireEvent.click(target, { detail: 1 });
+  }
+
+  it('moves a photo by dragging, without opening it', async () => {
+    const { router, batch } = await prepare([1]);
+    drag(picture(), 50, -20);
+    expect(router.state.location.pathname).toBe(`/batches/${batch.id}`);
+    expect(await saved()).toMatchObject({ centreX: 900, centreY: 1540, height: 1000, angle: 0 });
+  });
+
+  it('still opens the editor with a click', async () => {
+    await prepare([1]);
+    drag(picture(), 1, 1);
+    expect(await screen.findByRole('application')).toBeTruthy();
+    expect(screen.getByText(/This crop 778 × 1000/)).toBeTruthy();
+  });
+
+  it('tilts, zooms and turns, and gives back the size lost on the way', async () => {
+    await prepare([1]);
+    type('Zoom 1.png', '0');
+    type('Tilt 1.png', '10');
+    type('Tilt 1.png', '0');
+    click('Turn 1.png right');
+    click('Turn 1.png left');
+    type('Tilt 1.png', '5');
+    type('Tilt 1.png', '0');
+    const crop = await saved();
+    expect(crop.height).toBeCloseTo((2000 * 531) / 413);
+    expect(crop.angle).toBeCloseTo(0);
+  });
+
+  it('resets to the automatic crop', async () => {
+    await prepare([1]);
+    const reset = () => screen.getByRole<HTMLButtonElement>('button', { name: 'Reset 1.png to the automatic crop' });
+    expect(reset().disabled).toBe(true);
+    type('Tilt 1.png', '7');
+    expect(screen.getByLabelText('Tilt 1.png').getAttribute('aria-valuetext')).toBe('7.0°');
+    fireEvent.click(reset());
+    expect(screen.getByLabelText('Tilt 1.png').getAttribute('aria-valuetext')).toBe('0.0°');
+    expect(await saved()).toMatchObject({ centreX: 1000, centreY: 1500, height: 1000, angle: 0 });
+  });
+
+  it('marks photos as checked, but keeps an adjusted one in the filtered view', async () => {
+    processing.analyse.mockImplementation(async (file, rules) =>
+      analysed(rules, (file as File).name === '3.png' ? {} : { flags: ['blurry'] }),
+    );
+    await prepare([1, 2, 3]);
+    fireEvent.click(screen.getByRole('button', { name: /^To check/ }));
+    expect(screen.queryByRole('link', { name: 'Edit 3.png' })).toBeNull();
+    type('Tilt 1.png', '3');
+    expect(screen.getByText('2 ready, 1 to check, 0 failed')).toBeTruthy();
+    expect(picture()).toBeTruthy();
+    click('Mark 2.png as checked');
+    expect(screen.getByText('3 ready, 0 to check, 0 failed')).toBeTruthy();
+    expect(picture()).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'Edit 2.png' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /^All/ }));
+    expect(screen.getByRole('link', { name: 'Edit 3.png' })).toBeTruthy();
+  });
+
+  it('shows changes made in the editor', async () => {
+    await prepare([1]);
+    type('Tilt 1.png', '3');
+    fireEvent.click(screen.getByRole('link', { name: 'Open 1.png in the editor' }));
+    await screen.findByRole('application');
+    type('Tilt: 3.0°', '8');
+    click('Done');
+    expect((await screen.findByLabelText('Tilt 1.png')).getAttribute('aria-valuetext')).toBe('8.0°');
+  });
+});
+
 describe('a photo saved earlier', () => {
   const saved = photoOf({ name: '1.png', fingerprint: printOf(1), crop: { centreX: 1000, centreY: 1500, width: (800 * 413) / 531, height: 800, angle: 0 } });
   const batch = batchOf([saved]);

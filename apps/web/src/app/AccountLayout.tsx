@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Suspense } from 'react';
 import { Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
-import { Button } from '../components/Button.tsx';
+import { Button, TextButton } from '../components/Button.tsx';
 import { ErrorNotice } from '../components/ErrorNotice.tsx';
 import { Icon, type IconName } from '../components/Icon.tsx';
 import { Loading } from '../components/Loading.tsx';
@@ -19,14 +19,16 @@ const PAGES: { to: string; text: string; icon: IconName }[] = [
   { to: '/account', text: 'Account', icon: 'account' },
 ];
 
+const ADMIN_PAGE: (typeof PAGES)[number] = { to: '/admin', text: 'Admin', icon: 'admin' };
+
 /** A bar at the bottom of phones, within reach of the thumb, and part of the header on wider screens. */
-function MainNavigation() {
+function MainNavigation({ isAdmin }: { isAdmin: boolean }) {
   return (
     <nav
       aria-label="Main"
-      className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-4 border-t border-line bg-white pb-[env(safe-area-inset-bottom)] md:static md:flex md:gap-1 md:border-0 md:pb-0"
+      className="fixed inset-x-0 bottom-0 z-20 grid auto-cols-fr grid-flow-col border-t border-line bg-white pb-[env(safe-area-inset-bottom)] md:static md:flex md:gap-1 md:border-0 md:pb-0"
     >
-      {PAGES.map(({ to, text, icon }) => (
+      {(isAdmin ? [...PAGES, ADMIN_PAGE] : PAGES).map(({ to, text, icon }) => (
         <NavLink
           key={to}
           to={to}
@@ -76,7 +78,7 @@ export function AccountLayout() {
         {account.error ? (
           <>
             <ErrorNotice error={account.error} />
-            <Button onClick={() => account.refetch()}>Try again</Button>
+            <Button busy={account.isFetching && 'Trying again…'} onClick={() => account.refetch()}>Try again</Button>
           </>
         ) : (
           <Loading>Loading your account…</Loading>
@@ -90,7 +92,7 @@ export function AccountLayout() {
       <header className="border-b border-line">
         <div className="page flex min-h-18 flex-wrap items-center gap-x-6">
           <Logo to="/dashboard" />
-          <MainNavigation />
+          <MainNavigation isAdmin={account.data.isAdmin} />
           <div className="ml-auto flex items-center gap-x-5">
             <span className="hidden max-w-64 truncate text-graphite lg:block" title={account.data.email}>
               {account.data.email}
@@ -100,9 +102,9 @@ export function AccountLayout() {
                 Install app
               </button>
             )}
-            <button type="button" className="text-link min-h-11" disabled={leave.isPending} onClick={() => void signOutAfterAsking()}>
+            <TextButton busy={leave.isPending && 'Signing out…'} onClick={() => void signOutAfterAsking()}>
               Sign out
-            </button>
+            </TextButton>
           </div>
         </div>
       </header>

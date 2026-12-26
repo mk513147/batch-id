@@ -1,0 +1,38 @@
+import { z } from 'zod';
+
+/** Figures about the whole application. Administrators never see photos or file names. */
+export const adminOverviewSchema = z.object({
+  users: z.number().int(),
+  /** Joined in the last 7 days. */
+  newUsers: z.number().int(),
+  /** Photos counted this month, over all users. */
+  photosThisMonth: z.number().int(),
+  openBatches: z.number().int(),
+  /** Files that storage still holds. */
+  storedFiles: z.number().int(),
+  storedBytes: z.number().int(),
+});
+export type AdminOverview = z.infer<typeof adminOverviewSchema>;
+
+export const adminUserSchema = z.object({
+  id: z.uuid(),
+  email: z.string(),
+  joinedAt: z.iso.datetime({ offset: true }),
+  isAdmin: z.boolean(),
+  planId: z.string(),
+  /** This month, including photos being saved. */
+  used: z.number().int(),
+  maxImagesPerPeriod: z.number().int(),
+  openBatches: z.number().int(),
+});
+export type AdminUser = z.infer<typeof adminUserSchema>;
+
+/** Newest first. `next` is the ID to pass as `before` to get older users, or null at the end. */
+export const adminUsersSchema = z.object({ users: z.array(adminUserSchema), next: z.uuid().nullable() });
+export type AdminUsers = z.infer<typeof adminUsersSchema>;
+
+export const adminUsersQuerySchema = z.object({
+  /** Part of an email address. */
+  search: z.string().trim().max(254).default(''),
+  before: z.uuid().optional(),
+});

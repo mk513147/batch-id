@@ -3,6 +3,7 @@ import { MessagePage } from '../components/MessagePage.tsx';
 import { AccountPage } from '../features/account/AccountPage.tsx';
 import { DashboardPage } from '../features/account/DashboardPage.tsx';
 import { PlansPage } from '../features/account/PlansPage.tsx';
+import { AdminPage } from '../features/admin/AdminPage.tsx';
 import { ConfirmEmailPage } from '../features/auth/ConfirmEmailPage.tsx';
 import { ForgotPasswordPage } from '../features/auth/ForgotPasswordPage.tsx';
 import { ResetPasswordPage } from '../features/auth/ResetPasswordPage.tsx';
@@ -39,6 +40,7 @@ export const routes: RouteObject[] = [
           { path: '/dashboard', element: <DashboardPage /> },
           { path: '/plans', element: <PlansPage /> },
           { path: '/account', element: <AccountPage /> },
+          { path: '/admin', element: <AdminPage /> },
           { path: '/batches', element: <HistoryPage /> },
           {
             path: '/batches/:batchId',

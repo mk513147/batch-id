@@ -1,7 +1,5 @@
 import {
   EYES_FROM_CROWN,
-  largestCropHeight,
-  MIN_CROP_HEIGHT,
   moveCrop,
   type Crop,
   type CropEdit,
@@ -10,22 +8,15 @@ import {
 } from '@batch-id/contracts';
 import { useEffect, useRef, type KeyboardEvent, type PointerEvent } from 'react';
 import { CropMarks } from '../../components/CropMarks.tsx';
+import { zoomCrop } from './crop-controls.ts';
 import { PhotoImage } from './PhotoImage.tsx';
 
-const MAX_ZOOM = 20;
 const KEY_STEP = 0.01;
 
 export type EditCrop = (change: (crop: Crop) => CropEdit) => void;
 
-/** Zooms by a factor above 1 to enlarge the face, within what the photo allows. */
-export function zoomCrop(size: Size, crop: Crop, factor: number): CropEdit {
-  const largest = largestCropHeight(size, crop.width / crop.height, crop.angle);
-  const smallest = Math.min(largest, Math.max(MIN_CROP_HEIGHT, largest / MAX_ZOOM));
-  return { ...crop, height: Math.min(largest, Math.max(smallest, crop.height / factor)) };
-}
-
 /** Where the preset wants the eyes and head. Shown over the photo and not part of it. */
-function Guide({ preset }: { preset: Preset }) {
+export function Guide({ preset }: { preset: Preset }) {
   const crown = preset.eyeLine - preset.headHeight * EYES_FROM_CROWN;
   return (
     <>

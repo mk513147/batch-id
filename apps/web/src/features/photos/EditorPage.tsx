@@ -1,10 +1,11 @@
-import { fitCrop, hasEnoughPixels, largestCropHeight, normalAngle, type Crop, type CropEdit, type Preset, type Size } from '@batch-id/contracts';
+import { fitCrop, hasEnoughPixels, normalAngle, type Crop, type CropEdit, type Preset, type Size } from '@batch-id/contracts';
 import { useMutation } from '@tanstack/react-query';
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { Button } from '../../components/Button.tsx';
 import { ErrorNotice } from '../../components/ErrorNotice.tsx';
 import { Icon, type IconName } from '../../components/Icon.tsx';
+import { Spinner } from '../../components/Spinner.tsx';
 import { Toggle } from '../../components/Toggle.tsx';
 import { confirm } from '../../lib/confirm.ts';
 import { DownloadLink } from '../batches/DownloadLink.tsx';
@@ -13,7 +14,8 @@ import { FilePicker } from '../uploads/FilePicker.tsx';
 import { REJECTION_TEXT } from '../uploads/rejections.ts';
 import { isSameCrop, type PhotoView, type Prepared } from '../workspace/photo-view.ts';
 import { useWorkspace } from '../workspace/use-workspace.ts';
-import { CropStage, zoomCrop } from './CropStage.tsx';
+import { nearestQuarter, tiltFrom, zoomScale } from './crop-controls.ts';
+import { CropStage } from './CropStage.tsx';
 import { Filmstrip } from './Filmstrip.tsx';
 import { finishedFile } from './photo-api.ts';
 import { TOO_FEW_PIXELS, warnings } from './photo-status.ts';
@@ -114,7 +116,7 @@ function ClosedPhoto({ photo }: { photo: PhotoView }) {
         <FilePicker compact onFiles={(files) => void addFiles(files)} />
         <FileList files={state.files} canRemove={false} onRemove={(key) => workspace.removeFile(key)} />
         {photo.finished && (
-          <Button look="quiet" disabled={leaveOut.isPending} onClick={() => leaveOut.mutate()}>
+          <Button look="quiet" busy={leaveOut.isPending && 'Leaving it out…'} onClick={() => leaveOut.mutate()}>
             <Icon name="hide" />
             Leave this photo out
           </Button>
@@ -131,8 +133,6 @@ function nextToCheck(photos: PhotoView[], current: PhotoView): PhotoView | undef
   const others = [...photos.slice(index + 1), ...photos.slice(0, Math.max(index, 0))];
   return others.find((photo) => photo.status === 'needs_review');
 }
-
-const nearestQuarter = (angle: number) => Math.round(angle / 90) * 90;
 
 interface EditorProps {
   photo: PhotoView;
@@ -158,7 +158,7 @@ function Editor({ photo, prepared, preset }: EditorProps) {
     return () => workspace.setDraft(false);
   }, [workspace, changed]);
 
-  const action = useMutation({ mutationFn: (work: () => Promise<void>) => work() });
+  const action = useMutation({ mutationFn: ({ work }: { name: 'find' | 'skip'; work: () => Promise<void> }) => work() });
   const startFrom = (start: Crop) => {
     setWanted(start);
     setQuarter(nearestQuarter(start.angle));
@@ -181,7 +181,7 @@ function Editor({ photo, prepared, preset }: EditorProps) {
     setAngle(crop.angle - degrees);
   };
 
-  const run = (work: () => Promise<void>) => action.mutate(work);
+  const running = busy ? action.variables.name : undefined;
   const next = nextToCheck(photos, photo);
   const saveAndContinue = () => {
     workspace.setCrop(photo.fingerprint, crop);
@@ -198,12 +198,8 @@ function Editor({ photo, prepared, preset }: EditorProps) {
     workspace.applyToAll(photo.fingerprint);
   };
 
-  // Zoom runs from the whole photo to the closest view, in equal steps to the eye.
-  const largest = largestCropHeight(size, aspect, crop.angle);
-  const zoom = Math.log2(largest / crop.height);
-  const closest = Math.log2(largest / zoomCrop(size, crop, Infinity).height);
-  // Measured from the quarter turn, and positive when the photo turns clockwise.
-  const tilt = -normalAngle(crop.angle - quarter);
+  const { zoom, closest, heightAt } = zoomScale(size, crop);
+  const tilt = tiltFrom(quarter, crop.angle);
   const problems = warnings(photo).filter((problem) => problem !== TOO_FEW_PIXELS);
 
   return (
@@ -235,7 +231,7 @@ function Editor({ photo, prepared, preset }: EditorProps) {
               step={0.01}
               value={zoom}
               onChange={(event) => {
-                const height = largest / 2 ** Number(event.target.value);
+                const height = heightAt(Number(event.target.value));
                 edit((current) => ({ ...current, height }));
               }}
             />
@@ -283,7 +279,13 @@ function Editor({ photo, prepared, preset }: EditorProps) {
           <ActionRow
             icon="face"
             disabled={busy}
-            onClick={() => run(async () => startFrom((await workspace.findFaceIn(photo.fingerprint, crop)) ?? crop))}
+            busy={running === 'find'}
+            onClick={() =>
+              action.mutate({
+                name: 'find',
+                work: async () => startFrom((await workspace.findFaceIn(photo.fingerprint, crop)) ?? crop),
+              })
+            }
           >
             Find the face in this frame
           </ActionRow>
@@ -295,9 +297,10 @@ function Editor({ photo, prepared, preset }: EditorProps) {
           <ActionRow
             icon="hide"
             disabled={busy}
+            busy={running === 'skip'}
             onClick={() => {
               setWanted(saved);
-              run(() => workspace.skip(photo.fingerprint));
+              action.mutate({ name: 'skip', work: () => workspace.skip(photo.fingerprint) });
             }}
           >
             Leave this photo out
@@ -317,14 +320,24 @@ function Editor({ photo, prepared, preset }: EditorProps) {
   );
 }
 
-function ActionRow({ icon, children, ...button }: { icon: IconName; children: string; disabled?: boolean; onClick: () => void }) {
+interface ActionRowProps {
+  icon: IconName;
+  children: string;
+  disabled?: boolean;
+  /** Whether this action is running. */
+  busy?: boolean;
+  onClick: () => void;
+}
+
+function ActionRow({ icon, children, busy = false, ...button }: ActionRowProps) {
   return (
     <button
       type="button"
-      className="flex min-h-12 w-full items-center gap-3 border-b border-line text-left font-semibold transition-colors duration-150 not-disabled:hover:text-cobalt disabled:cursor-not-allowed disabled:text-edge"
+      className="flex min-h-12 w-full items-center gap-3 border-b border-line text-left font-semibold transition-colors duration-150 not-disabled:hover:text-cobalt disabled:not-aria-busy:cursor-not-allowed disabled:not-aria-busy:text-edge aria-busy:cursor-progress"
+      aria-busy={busy || undefined}
       {...button}
     >
-      <Icon name={icon} />
+      {busy ? <Spinner /> : <Icon name={icon} />}
       {children}
     </button>
   );

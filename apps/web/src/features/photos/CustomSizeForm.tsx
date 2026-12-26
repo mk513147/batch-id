@@ -82,7 +82,7 @@ export function CustomSizeForm({ onCreated }: { onCreated: (preset: Preset) => v
         <Field label="Head height, %" name="headHeight" {...PERCENT_FIELD} defaultValue={60} />
       </div>
       <p className="text-sm text-graphite">Head height is from the chin to the top of the head. Both are shares of the photo&apos;s height.</p>
-      <Button type="submit" disabled={create.isPending}>
+      <Button type="submit" busy={create.isPending && 'Adding…'}>
         Add size
       </Button>
       {problem && <p role="alert" className="font-medium text-red-800">{problem}</p>}

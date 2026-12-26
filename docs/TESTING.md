@@ -67,6 +67,7 @@ The WebKit that Playwright offers for Windows cannot draw in a worker, so there 
 | Threat | Where it is tested |
 |---|---|
 | Opening or changing another user's photos | `saving.test.ts`, `retention.test.ts`, `presets.test.ts`, `app.test.ts` (end to end) |
+| Using admin functions without the right | `admin.test.ts` (integration), `app.test.ts` (end to end) |
 | Forged sessions and requests from other websites | `auth.test.ts`, `app.test.ts` (API) |
 | Downloads after expiry or deletion | `retention.test.ts` |
 | Broken, oversized or hostile ZIP files, and paths inside them | `zip.test.ts` (web) |

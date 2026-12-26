@@ -79,6 +79,19 @@ describe('authentication pages', () => {
     expect((await screen.findByRole('alert')).textContent).toBe(message);
   });
 
+  it('says that it is working until the answer is here', async () => {
+    let answer: (response: Response) => void = () => undefined;
+    vi.stubGlobal('fetch', () => new Promise<Response>((resolve) => (answer = resolve)));
+    renderAt('/sign-in');
+    type('Email', 'user@example.com');
+    type('Password', 'secret password');
+    click('Sign in');
+    const button = await screen.findByRole<HTMLButtonElement>('button', { name: 'Signing in…' });
+    expect([button.disabled, button.getAttribute('aria-busy')]).toEqual([true, 'true']);
+    answer(new Response('{}', { status: 502 }));
+    expect((await screen.findByRole<HTMLButtonElement>('button', { name: 'Sign in' })).disabled).toBe(false);
+  });
+
   it('asks new users to check their email', async () => {
     stubApi({ 'POST /api/auth/sign-up': ok('email_sent') });
     renderAt('/sign-up');

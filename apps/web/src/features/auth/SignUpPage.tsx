@@ -22,6 +22,7 @@ export function SignUpPage() {
       <h1 className="text-title font-bold">Create an account</h1>
       <AuthForm
         submitLabel="Create account"
+        busyLabel="Creating your account…"
         pending={mutation.isPending}
         error={mutation.error}
         onSubmit={(field) => mutation.mutate({ email: field('email'), password: field('password') })}

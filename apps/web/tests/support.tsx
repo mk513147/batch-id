@@ -33,6 +33,7 @@ export const plan = (id: string, overrides: Partial<Plan> = {}): Plan => ({
 });
 export const account: Account = {
   email: 'user@example.com',
+  isAdmin: false,
   plan: plan('free'),
   usage: { periodStart: '2026-12-01', periodEnd: '2027-01-01', used: 12, reserved: 3 },
 };

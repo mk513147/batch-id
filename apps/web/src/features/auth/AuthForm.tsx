@@ -4,13 +4,15 @@ import { ErrorNotice } from '../../components/ErrorNotice.tsx';
 
 interface AuthFormProps {
   submitLabel: string;
+  /** Shown on the button while waiting, such as "Signing in…". */
+  busyLabel: string;
   pending: boolean;
   error: unknown;
   onSubmit: (field: (name: string) => string) => void;
   children: ReactNode;
 }
 
-export function AuthForm({ submitLabel, pending, error, onSubmit, children }: AuthFormProps) {
+export function AuthForm({ submitLabel, busyLabel, pending, error, onSubmit, children }: AuthFormProps) {
   return (
     <form
       className="mt-8 space-y-5"
@@ -22,7 +24,7 @@ export function AuthForm({ submitLabel, pending, error, onSubmit, children }: Au
     >
       {children}
       {Boolean(error) && <ErrorNotice error={error} />}
-      <Button type="submit" className="w-full" disabled={pending}>
+      <Button type="submit" className="w-full" busy={pending && busyLabel}>
         {submitLabel}
       </Button>
     </form>

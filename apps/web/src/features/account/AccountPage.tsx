@@ -52,6 +52,7 @@ export function AccountPage() {
             <div className="max-w-sm *:mt-0">
               <AuthForm
                 submitLabel="Save password"
+                busyLabel="Saving…"
                 pending={change.isPending}
                 error={change.error}
                 onSubmit={(field) => change.mutate(field('password'))}

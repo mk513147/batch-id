@@ -4,6 +4,7 @@ import type { Logger } from 'pino';
 import type { Env } from '../config/env.ts';
 import type { UseDatabase } from '../db/client.ts';
 import { accountRoutes, planRoutes } from '../modules/account/routes.ts';
+import { adminRoutes } from '../modules/admin/routes.ts';
 import { createTokenVerifier } from '../modules/auth/access-token.ts';
 import { createAuthCookies } from '../modules/auth/cookies.ts';
 import { authRoutes } from '../modules/auth/routes.ts';
@@ -58,6 +59,7 @@ export function createApp(deps: AppDependencies): Express {
   app.use('/api/auth', authRoutes({ auth, cookies, requireSession, limiter: authLimiter, logger, webOrigin: env.WEB_ORIGIN }));
   app.use('/api/plans', planRoutes(useDatabase));
   app.use('/api/account', accountRoutes(authenticated));
+  app.use('/api/admin', adminRoutes(authenticated, logger));
   app.use('/api/presets', presetRoutes(authenticated));
   app.use('/api/batches/:batchId/photos', photoRoutes({ authenticated, requireCurrentSession, useDatabase, storage, limiter: uploadLimiter, uploadBody, sendBody, logger }));
   app.use(

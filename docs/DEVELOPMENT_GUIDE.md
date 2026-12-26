@@ -258,7 +258,7 @@ New accounts have the Free plan: 5 photos per batch and 50 a month, deleted auto
 1. On the Dashboard, click **Add photos**.
 2. Click **Choose photos or ZIP files** and pick one or more photos of a person facing the camera. JPEG, PNG and WebP work.
 3. Choose a **Photo size** and click **Prepare … photos**. Keep the tab open until the loading screen is gone. Each photo then says **Ready**, or **Check:** with the reason.
-4. Click a photo to adjust it. Move the frame, change **Zoom** and **Tilt**, then click **Done** or **Done, check next**.
+4. Adjust photos right in the list: drag one to move it, or use **Tilt** and **Zoom** below it. **Looks good** marks a photo as checked. For the large view, click the photo, then **Done** or **Done, check next**.
 5. Back in the batch, click **Save … photos**. Until then, your work exists only in this tab.
 6. Click **Download JPEG** below a photo, or download all of them as a ZIP file.
 7. To delete the batch, click **Delete now** and confirm.
@@ -274,6 +274,16 @@ npm run admin:set-plan -- you@example.com pro
 ```
 
 **You should see** `Plan set to pro.` Reload the page in your browser.
+
+### Optional: open the admin page
+
+The admin page shows all users and how much they use, and changes their plans. In a spare project window, type this with your own email address:
+
+```
+npm run admin:grant -- you@example.com
+```
+
+**You should see** `This user is now an administrator.` Reload the page in your browser and click **Admin** at the top. To take the right away again, use `admin:revoke` in place of `admin:grant`.
 
 ## Part 9: Stop it, and start it another day
 
@@ -353,6 +363,7 @@ Find the message you see. After changing `.env`, always stop and restart window 
 | `npm run db:migrate` | Apply migrations to `DATABASE_URL` |
 | `npm run db:rollback` | Undo the last migration. This deletes its tables and their data. Refused for a migration that has no way back |
 | `npm run admin:set-plan -- <email> <plan>` | Assign a plan to a user who has signed in at least once |
+| `npm run admin:grant -- <email>` / `npm run admin:revoke -- <email>` | Give or take away access to the admin page |
 | `npm run dataset:download` | Download the test photos for `test:processing` and `test:e2e` (about 40 MB) |
 | `npm run test:processing` | Test photo processing in a browser, and measure its accuracy. See [TESTING.md](TESTING.md#photo-processing-in-the-browser) |
 

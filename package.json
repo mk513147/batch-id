@@ -25,7 +25,9 @@
     "db:new": "node node_modules/node-pg-migrate/bin/node-pg-migrate.js create -m db/migrations --migration-file-language sql",
     "dataset:download": "node scripts/dataset/download-images.mjs",
     "db:rollback": "node --env-file-if-exists=.env node_modules/node-pg-migrate/bin/node-pg-migrate.js down -m db/migrations --migrations-schema app --create-migrations-schema",
-    "admin:set-plan": "node --env-file-if-exists=.env scripts/set-plan.mjs"
+    "admin:set-plan": "node --env-file-if-exists=.env scripts/admin.mjs set-plan",
+    "admin:grant": "node --env-file-if-exists=.env scripts/admin.mjs grant",
+    "admin:revoke": "node --env-file-if-exists=.env scripts/admin.mjs revoke"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

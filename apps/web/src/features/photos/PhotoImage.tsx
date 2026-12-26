@@ -46,6 +46,7 @@ export function PhotoImage({ src, alt, size, crop }: PhotoImageProps) {
 export function FinishedImage({ src, alt }: { src: string; alt: string }) {
   const queryClient = useQueryClient();
   const [attempt, setAttempt] = useState<'first' | 'second' | 'failed'>('first');
+  const [loaded, setLoaded] = useState(false);
 
   const retry = async () => {
     if (attempt !== 'first') return setAttempt('failed');
@@ -63,7 +64,8 @@ export function FinishedImage({ src, alt }: { src: string; alt: string }) {
       alt={alt}
       loading="lazy"
       draggable={false}
-      className="absolute inset-0 size-full object-contain select-none"
+      className={`absolute inset-0 size-full object-contain select-none ${loaded ? '' : 'animate-working bg-line'}`}
+      onLoad={() => setLoaded(true)}
       onError={() => void retry()}
     />
   );

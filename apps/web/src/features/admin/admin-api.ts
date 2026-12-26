@@ -1,0 +1,26 @@
+import { adminOverviewSchema, adminUserSchema, adminUsersSchema } from '@batch-id/contracts';
+import { infiniteQueryOptions, keepPreviousData, queryOptions } from '@tanstack/react-query';
+import { apiRequest } from '../../lib/api-client.ts';
+
+export const ADMIN_KEY = ['admin'];
+
+export const overviewQuery = queryOptions({
+  queryKey: [...ADMIN_KEY, 'overview'],
+  queryFn: ({ signal }) => apiRequest('/api/admin/overview', adminOverviewSchema, { signal }),
+});
+
+export const usersQuery = (search: string) =>
+  infiniteQueryOptions({
+    queryKey: [...ADMIN_KEY, 'users', search],
+    queryFn: ({ pageParam, signal }) => {
+      const params = new URLSearchParams({ ...(search && { search }), ...(pageParam && { before: pageParam }) });
+      return apiRequest(`/api/admin/users${params.size > 0 ? `?${params}` : ''}`, adminUsersSchema, { signal });
+    },
+    initialPageParam: null as string | null,
+    getNextPageParam: (page) => page.next,
+    // The list stays while the next search is running.
+    placeholderData: keepPreviousData,
+  });
+
+export const assignPlan = ({ userId, planId }: { userId: string; planId: string }) =>
+  apiRequest(`/api/admin/users/${encodeURIComponent(userId)}/plan`, adminUserSchema, { method: 'PUT', body: { planId } });

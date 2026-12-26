@@ -18,6 +18,7 @@ let system: Awaited<ReturnType<typeof startSystem>>;
 let browser: Browser;
 let context: BrowserContext;
 let page: Page;
+const email = `e2e-${Date.now()}@example.com`;
 let batchPath = '';
 const db = new pg.Client({ connectionString: testDatabaseUrl() });
 /** Failed scripts and anything the Content-Security-Policy blocked. */
@@ -63,7 +64,7 @@ beforeEach(() => {
 });
 
 it('creates an account', async () => {
-  await signUp(page, `e2e-${Date.now()}@example.com`);
+  await signUp(page, email);
   await see('50 left');
   await see('Your batches appear here.');
 });
@@ -107,6 +108,32 @@ it('keeps a crop that was dragged and zoomed', async () => {
   await button('Done').click();
   await page.getByRole('heading', { name: 'Your photos' }).waitFor();
   await see('2 ready, 0 to check');
+});
+
+it('adjusts a photo in the grid without opening it', async () => {
+  const photo = link(/^Edit 2c46/);
+  const image = photo.locator('img');
+  const place = () => image.getAttribute('style');
+  await photo.scrollIntoViewIfNeeded();
+  const before = await place();
+  const box = (await photo.boundingBox())!;
+  const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x - 20, y - 5, { steps: 3 });
+  await page.mouse.up();
+  expect(new URL(page.url()).pathname).toBe(batchPath);
+  const moved = await place();
+  expect(moved).not.toBe(before);
+  const tilt = page.getByLabel(/^Tilt 2c46/);
+  const angle = async () => parseFloat((await tilt.getAttribute('aria-valuetext'))!);
+  const level = await angle();
+  await tilt.focus();
+  for (let i = 0; i < 10; i++) await tilt.press('ArrowRight');
+  expect(await angle()).toBeCloseTo(level + 1, 0);
+  expect(await place()).not.toBe(moved);
+  await button(/^Reset 2c46/).click();
+  expect(await place()).toBe(before);
 });
 
 it('asks before unsaved photos are lost', async () => {
@@ -182,10 +209,26 @@ it("refuses another user's requests for the batch and its photos", async () => {
   await stranger.close();
 });
 
+it('shows the admin page only to administrators', async () => {
+  await page.goto(`${ORIGIN}/admin`);
+  await see('This page is only for administrators.');
+  expect((await context.request.get(`${ORIGIN}/api/admin/users`)).status()).toBe(403);
+  await db.query('UPDATE app.users SET is_admin = true WHERE email = $1', [email]);
+  await page.reload();
+  await link('Admin').click();
+  await page.getByLabel('Search by email').fill(email);
+  await page.getByLabel(`Plan of ${email}`).selectOption('basic');
+  await button('Change plan').click();
+  await see('2 of 500 photos this month');
+  await page.getByLabel(`Plan of ${email}`).selectOption('free');
+  await button('Change plan').click();
+  await see('2 of 50 photos this month');
+});
+
 it('fits a small phone', async () => {
   const phone = await context.newPage();
   await phone.setViewportSize({ width: 320, height: 640 });
-  for (const path of ['/', '/dashboard', '/batches', '/plans', '/account', batchPath]) {
+  for (const path of ['/', '/dashboard', '/batches', '/plans', '/account', '/admin', batchPath]) {
     await phone.goto(ORIGIN + path);
     await phone.getByRole('heading').first().waitFor();
     await phone.waitForLoadState('networkidle');

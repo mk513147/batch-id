@@ -27,7 +27,8 @@ Branch on `code`, never on `message`. `issues` appears only with `VALIDATION_FAI
 | `EMAIL_NOT_CONFIRMED` | 403 |
 | `WEAK_PASSWORD`, `SAME_PASSWORD` | 400 |
 | `LINK_EXPIRED`, `LINK_OTHER_BROWSER` | 400 |
-| `PLAN_NOT_AVAILABLE` | 403 |
+| `ADMIN_ONLY` | 403 |
+| `PLAN_NOT_AVAILABLE` | 403, or 400 when an administrator names an unknown plan |
 | `BATCH_CLOSED`, `BATCH_NOT_READY`, `BATCH_LIMIT`, `MONTH_LIMIT` | 409 |
 | `INVALID_PHOTO` | 400 |
 | `RATE_LIMITED` | 429 |
@@ -47,7 +48,7 @@ Photos are prepared in the browser, which saves finished ones in an `open` batch
 | `GET /api/health/live` | The API is running |
 | `GET /api/health/ready` | The API can reach the database; otherwise 503 |
 | `GET /api/plans` | Available plans |
-| `GET /api/account` | Email, plan and this month's usage. Requires a session |
+| `GET /api/account` | Email, plan, this month's usage and whether the user is an administrator. Requires a session |
 | `PUT /api/account/plan` | Choose a self-service plan: `{ planId }`. Requires a session |
 | `POST /api/auth/sign-up` | `{ email, password }`. Answers `email_sent` even if the account exists |
 | `POST /api/auth/sign-in` | `{ email, password }` |
@@ -67,8 +68,11 @@ Photos are prepared in the browser, which saves finished ones in an `open` batch
 | `DELETE /api/batches/:id/photos/:photoId/output` | Take a finished photo out of the batch. Returns the photo |
 | `GET /api/batches/:id/download` | All finished photos as one ZIP file |
 | `DELETE /api/batches/:id` | Delete the batch and all its files. Returns the batch, whose status is described below |
+| `GET /api/admin/overview` | Numbers of users, photos, open batches and stored files |
+| `GET /api/admin/users` | Users with their plan and usage, newest first, 20 at a time. `?search=` finds part of an email address. Pass `next` as `?before=` for older ones |
+| `PUT /api/admin/users/:id/plan` | `{ planId }`. Assigns any plan. Returns the user |
 
-All `/api/batches` endpoints require a session. Another user's batch is reported as `NOT_FOUND`.
+All `/api/admin` endpoints require the session of an administrator and answer others with `ADMIN_ONLY`. All `/api/batches` endpoints require a session. Another user's batch is reported as `NOT_FOUND`.
 
 Sessions are HttpOnly cookies. Except for sign-out, `/api/auth` requests are limited to about 20 a minute per IP address and per email. The input and output schemas are in `packages/contracts`.
 

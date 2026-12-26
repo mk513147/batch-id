@@ -11,14 +11,33 @@ import { useWorkspace } from '../workspace/use-workspace.ts';
 import { finishedFile } from './photo-api.ts';
 import { warnings } from './photo-status.ts';
 import { PhotoPicture } from './PhotoPicture.tsx';
+import { QuickAdjust } from './QuickAdjust.tsx';
 
 function PhotoStatus({ photo }: { photo: PhotoView }) {
+  const { workspace } = useWorkspace();
   if (photo.status === 'waiting') return <p className="text-graphite">Not prepared yet</p>;
   if (photo.status === 'skipped') return <p className="text-graphite">Left out</p>;
   if (photo.status === 'missing') return <p className="text-pretty text-amber-800">Not saved. Choose its original again</p>;
   if (photo.failure) return <p className="text-pretty text-red-800">{REJECTION_TEXT[photo.failure]}</p>;
   const problems = warnings(photo);
-  if (problems.length > 0) return <p className="font-medium text-pretty text-amber-800">Check: {problems.join('. ')}</p>;
+  const { prepared } = photo;
+  if (problems.length > 0) {
+    return (
+      <>
+        <p className="font-medium text-pretty text-amber-800">Check: {problems.join('. ')}</p>
+        {photo.status === 'needs_review' && prepared && (
+          <button
+            type="button"
+            className="text-link min-h-9"
+            aria-label={`Mark ${photo.name} as checked`}
+            onClick={() => workspace.setCrop(photo.fingerprint, prepared.crop)}
+          >
+            Looks good
+          </button>
+        )}
+      </>
+    );
+  }
   return <p className="text-green-800">{photo.saved ? 'Saved' : 'Ready'}</p>;
 }
 
@@ -31,7 +50,6 @@ function FinishedPhoto({ batchId, photo }: { batchId: string; photo: PhotoView }
     <DownloadLink
       href={finishedFile(batchId, finished.photoId)}
       label={`Download ${name}`}
-      className="text-link inline-flex min-h-11 items-center"
     >
       Download {finished.format.toUpperCase()}
       {finished.bytes !== null && ` (${formatBytes(finished.bytes)})`}
@@ -39,22 +57,26 @@ function FinishedPhoto({ batchId, photo }: { batchId: string; photo: PhotoView }
   );
 }
 
-function PhotoCard({ batchId, photo, preset }: { batchId: string; photo: PhotoView; preset: Preset | null }) {
+interface PhotoCardProps {
+  batchId: string;
+  photo: PhotoView;
+  preset: Preset | null;
+  onAdjust: () => void;
+}
+
+function PhotoCard({ batchId, photo, preset, onAdjust }: PhotoCardProps) {
   const { status, name, fingerprint, prepared, finished } = photo;
   const shape = { aspectRatio: preset ? preset.width / preset.height : 7 / 9 };
   return (
     <li className="min-w-0">
-      {prepared || finished ? (
+      {prepared && preset && status !== 'skipped' ? (
+        <QuickAdjust batchId={batchId} photo={photo} prepared={prepared} preset={preset} onAdjust={onAdjust} />
+      ) : prepared || finished ? (
         <Link to={`/batches/${batchId}/photos/${fingerprint}`} aria-label={`Edit ${name}`} className="group relative block">
           <CropMarks snap />
           <div className={`@container-size relative overflow-hidden bg-mist ${status === 'skipped' ? 'opacity-35' : ''}`} style={shape}>
             <PhotoPicture batchId={batchId} photo={photo} />
           </div>
-          {status === 'needs_review' && (
-            <span className="absolute top-2 left-2 grid size-7 animate-pop place-items-center rounded-full bg-butter text-ink">
-              <Icon name="alert" />
-            </span>
-          )}
         </Link>
       ) : (
         <div className="grid place-items-center bg-mist text-edge" style={shape}>
@@ -77,6 +99,8 @@ type Filter = 'all' | 'needs_review' | 'ready';
 export function PhotoGrid() {
   const { batch, photos, preset } = useWorkspace();
   const [filter, setFilter] = useState<Filter>('all');
+  // Photos adjusted while they are filtered stay in view, because adjusting one also marks it as checked.
+  const [adjusted, setAdjusted] = useState<readonly string[]>([]);
   const count = (status: PhotoView['status']) => photos.filter((photo) => photo.status === status).length;
   const skipped = count('skipped');
   const filters: [Filter, string, number][] = [
@@ -85,8 +109,14 @@ export function PhotoGrid() {
     ['ready', 'Ready', count('ready')],
   ];
   // Offered only while it separates something. Checking the last photo brings all of them back.
-  const useful = filters.slice(1).every(([, , amount]) => amount > 0);
-  const shown = useful && filter !== 'all' ? photos.filter((photo) => photo.status === filter) : photos;
+  const useful = filters.slice(1).every(([, , amount]) => amount > 0) || adjusted.length > 0;
+  const shown =
+    useful && filter !== 'all'
+      ? photos.filter((photo) => photo.status === filter || adjusted.includes(photo.fingerprint))
+      : photos;
+  const adjust = (fingerprint: string) => {
+    if (filter !== 'all' && !adjusted.includes(fingerprint)) setAdjusted([...adjusted, fingerprint]);
+  };
   return (
     <section aria-label="Photos" className="space-y-6">
       <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-6 gap-y-3">
@@ -102,7 +132,10 @@ export function PhotoGrid() {
                 type="button"
                 aria-pressed={filter === value}
                 className="min-h-10 rounded-lg px-3 font-semibold text-graphite transition duration-150 hover:text-ink aria-pressed:bg-white aria-pressed:text-ink aria-pressed:shadow-sm"
-                onClick={() => setFilter(value)}
+                onClick={() => {
+                  setFilter(value);
+                  setAdjusted([]);
+                }}
               >
                 {text} <span className="font-normal tabular-nums">{amount}</span>
               </button>
@@ -110,9 +143,15 @@ export function PhotoGrid() {
           </div>
         )}
       </div>
-      <ul className="grid grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))] gap-x-5 gap-y-8 sm:grid-cols-[repeat(auto-fill,minmax(10.5rem,1fr))]">
+      {photos.some(isIncluded) && (
+        <p className="text-sm text-graphite">
+          <span className="pointer-coarse:hidden">Drag a photo to move it, and zoom in if it has no room to move. </span>
+          Tilt and zoom below it, or click it to open the full editor.
+        </p>
+      )}
+      <ul className="grid grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))] gap-x-5 gap-y-8 sm:grid-cols-[repeat(auto-fill,minmax(11.5rem,1fr))]">
         {shown.map((photo) => (
-          <PhotoCard key={photo.fingerprint} batchId={batch.id} photo={photo} preset={preset} />
+          <PhotoCard key={photo.fingerprint} batchId={batch.id} photo={photo} preset={preset} onAdjust={() => adjust(photo.fingerprint)} />
         ))}
       </ul>
     </section>

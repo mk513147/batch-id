@@ -24,6 +24,7 @@ export function SignInPage() {
       <h1 className="text-title font-bold">Sign in</h1>
       <AuthForm
         submitLabel="Sign in"
+        busyLabel="Signing in…"
         pending={mutation.isPending}
         error={mutation.error}
         onSubmit={(field) => mutation.mutate({ email: field('email'), password: field('password') })}

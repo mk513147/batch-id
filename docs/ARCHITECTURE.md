@@ -9,7 +9,7 @@ Browser ──> API (Cloudflare Workers) ──> PostgreSQL
 | Part | Location | Responsibility |
 |---|---|---|
 | Web app | `apps/web` | React user interface. Opens ZIP files, finds faces and makes the finished photos (`src/processing`) |
-| API | `apps/api` | Accounts, plans, quota, saving, downloads, scheduled deletion |
+| API | `apps/api` | Accounts, plans, quota, administration, saving, downloads, scheduled deletion |
 | Contracts | `packages/contracts` | Response schemas shared by the web app and API |
 | Migrations | `db/migrations` | The only definition of the database schema |
 

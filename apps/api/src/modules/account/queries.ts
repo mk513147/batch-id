@@ -17,8 +17,8 @@ export async function listPlans(db: Database): Promise<Plan[]> {
 }
 
 export async function getAccount(db: Database, userId: string): Promise<Account> {
-  const { rows } = await db.query<{ email: string; plan: Plan } & Account['usage']>(
-    `SELECT u.email, ${PLAN_JSON} AS plan,
+  const { rows } = await db.query<Pick<Account, 'email' | 'isAdmin' | 'plan'> & Account['usage']>(
+    `SELECT u.email, u.is_admin AS "isAdmin", ${PLAN_JSON} AS plan,
        app.current_period()::text AS "periodStart",
        (app.current_period() + interval '1 month')::date::text AS "periodEnd",
        coalesce(r.used, 0) AS used, coalesce(r.reserved, 0) AS reserved
@@ -31,8 +31,8 @@ export async function getAccount(db: Database, userId: string): Promise<Account>
   );
   const row = rows[0];
   if (!row) throw new Error('account has no active subscription');
-  const { email, plan, ...usage } = row;
-  return { email, plan, usage };
+  const { email, isAdmin, plan, ...usage } = row;
+  return { email, isAdmin, plan, usage };
 }
 
 export async function choosePlan(db: Database, userId: string, planId: string): Promise<boolean> {

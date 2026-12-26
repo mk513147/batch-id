@@ -59,7 +59,12 @@ export function PlansPage() {
                     <span>Your current plan</span>
                   </p>
                 ) : plan.selfService ? (
-                  <Button className="w-full" disabled={choose.isPending} onClick={() => choose.mutate(plan.id)}>
+                  <Button
+                    className="w-full"
+                    disabled={choose.isPending}
+                    busy={choose.isPending && choose.variables === plan.id && 'Switching…'}
+                    onClick={() => choose.mutate(plan.id)}
+                  >
                     Switch to {plan.name}
                   </Button>
                 ) : (

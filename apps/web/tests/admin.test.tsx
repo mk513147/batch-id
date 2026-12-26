@@ -1,0 +1,89 @@
+import type { AdminOverview, AdminUser } from '@batch-id/contracts';
+import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { account, answer, click, plan, renderAt, stubApi, type } from './support.tsx';
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+const overview: AdminOverview = { users: 1234, newUsers: 5, photosThisMonth: 678, openBatches: 9, storedFiles: 40, storedBytes: 3_200_000 };
+const userOf = (email: string, overrides: Partial<AdminUser> = {}): AdminUser => ({
+  id: crypto.randomUUID(),
+  email,
+  joinedAt: '2026-12-24T10:00:00Z',
+  isAdmin: false,
+  planId: 'free',
+  used: 12,
+  maxImagesPerPeriod: 50,
+  openBatches: 1,
+  ...overrides,
+});
+const common = {
+  'GET /api/account': { data: { ...account, isAdmin: true } },
+  'GET /api/plans': { data: [plan('free'), plan('pro', { maxImagesPerPeriod: 5000 })] },
+  'GET /api/admin/overview': { data: overview },
+};
+
+describe('admin page', () => {
+  it('is not offered to others, and asks for nothing', async () => {
+    const calls = stubApi({ 'GET /api/account': { data: account } });
+    renderAt('/admin');
+    expect(await screen.findByText('This page is only for administrators.')).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'Admin' })).toBeNull();
+    expect(calls.some((call) => call.route.includes('admin'))).toBe(false);
+  });
+
+  it('shows figures and users, a page at a time', async () => {
+    const [first, second] = [userOf('ann@example.com', { isAdmin: true }), userOf('ben@example.com')];
+    stubApi({
+      ...common,
+      'GET /api/admin/users': { data: { users: [first], next: first.id } },
+      [`GET /api/admin/users?before=${first.id}`]: { data: { users: [second], next: null } },
+    });
+    renderAt('/admin');
+    expect(await screen.findByText((1234).toLocaleString())).toBeTruthy();
+    expect(screen.getByText('40 files stored, 3.2 MB')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Admin' })).toBeTruthy();
+    expect(await screen.findByText('ann@example.com')).toBeTruthy();
+    click('Show more users');
+    expect(await screen.findByText('ben@example.com')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Show more users' })).toBeNull();
+  });
+
+  it('searches by email', async () => {
+    stubApi({
+      ...common,
+      'GET /api/admin/users': { data: { users: [userOf('ann@example.com')], next: null } },
+      'GET /api/admin/users?search=a%2Bb': { data: { users: [], next: null } },
+    });
+    renderAt('/admin');
+    await screen.findByText('ann@example.com');
+    type('Search by email', ' a+b ');
+    expect(await screen.findByText('No email address contains this.')).toBeTruthy();
+  });
+
+  it('changes a plan after asking', async () => {
+    const user = userOf('ann@example.com');
+    const changed = { ...user, planId: 'pro', maxImagesPerPeriod: 5000 };
+    let current = user;
+    const route = `PUT /api/admin/users/${user.id}/plan`;
+    const calls = stubApi({
+      ...common,
+      'GET /api/admin/users': () => ({ data: { users: [current], next: null } }),
+      [route]: () => ({ data: (current = changed) }),
+    });
+    renderAt('/admin');
+    const select = await screen.findByLabelText<HTMLSelectElement>('Plan of ann@example.com');
+    fireEvent.change(select, { target: { value: 'pro' } });
+    await answer('Cancel');
+    expect(select.value).toBe('free');
+    expect(calls.some((call) => call.route === route)).toBe(false);
+    fireEvent.change(select, { target: { value: 'pro' } });
+    await answer('Change plan');
+    await waitFor(() => expect(screen.getByText(/^12 of 5.?000 photos this month$/)).toBeTruthy());
+    expect(select.value).toBe('pro');
+    expect(calls.find((call) => call.route === route)!.body).toEqual({ planId: 'pro' });
+  });
+});

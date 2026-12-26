@@ -20,6 +20,7 @@ export function ForgotPasswordPage() {
       <h1 className="text-title font-bold">Reset your password</h1>
       <AuthForm
         submitLabel="Send link"
+        busyLabel="Sending…"
         pending={mutation.isPending}
         error={mutation.error}
         onSubmit={(field) => mutation.mutate(field('email'))}

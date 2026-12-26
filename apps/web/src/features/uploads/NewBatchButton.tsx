@@ -20,7 +20,7 @@ export function NewBatchButton({ look }: { look?: ButtonLook }) {
   });
   return (
     <div className="space-y-3">
-      <Button look={look} disabled={create.isPending} onClick={() => create.mutate()}>
+      <Button look={look} busy={create.isPending && 'Opening…'} onClick={() => create.mutate()}>
         <Icon name="upload" />
         Add photos
       </Button>

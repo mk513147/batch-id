@@ -14,6 +14,7 @@ export function ResetPasswordPage() {
       <h1 className="text-title font-bold">Set a new password</h1>
       <AuthForm
         submitLabel="Save password"
+        busyLabel="Saving…"
         pending={mutation.isPending}
         error={mutation.error}
         onSubmit={(field) => mutation.mutate(field('password'))}

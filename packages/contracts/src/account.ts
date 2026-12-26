@@ -19,6 +19,8 @@ export const plansSchema = z.array(planSchema);
 
 export const accountSchema = z.object({
   email: z.string(),
+  /** Whether to offer the admin pages. The API checks this itself on every admin request. */
+  isAdmin: z.boolean(),
   plan: planSchema,
   usage: z.object({
     /** First day of this quota month and of the next, in UTC. */

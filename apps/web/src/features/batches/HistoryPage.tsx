@@ -21,7 +21,7 @@ export function HistoryPage() {
         {batches?.length === 0 && <p className="rounded-panel bg-mist p-8 text-lg">You have no batches yet.</p>}
         {batches && batches.length > 0 && <BatchList batches={batches} />}
         {history.hasNextPage && (
-          <Button look="quiet" disabled={history.isFetchingNextPage} onClick={() => void history.fetchNextPage()}>
+          <Button look="quiet" busy={history.isFetchingNextPage && 'Loading…'} onClick={() => void history.fetchNextPage()}>
             Show older batches
           </Button>
         )}
