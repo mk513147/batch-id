@@ -1,6 +1,6 @@
-const MAX_LENGTH = 255;
+import { cleanName } from '@batch-id/contracts';
 
-/** Keeps a name for display only: no folders, control characters or invisible direction marks. */
+/** Reads the name of an uploaded file from its header. */
 export function displayName(encoded: string): string {
   let name: string;
   try {
@@ -8,9 +8,7 @@ export function displayName(encoded: string): string {
   } catch {
     name = '';
   }
-  const base = name.split(/[/\\]/).at(-1) ?? '';
-  const clean = base.toWellFormed().replace(/[\p{Cc}\p{Cf}]/gu, '').trim();
-  return [...clean].slice(0, MAX_LENGTH).join('') || 'Unnamed file';
+  return cleanName(name);
 }
 
 /** A name for a final photo that every operating system accepts. */

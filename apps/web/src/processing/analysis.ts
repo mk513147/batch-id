@@ -1,5 +1,5 @@
 /** Port of services/worker/src/batchid_worker/vision/analysis.py. Constants must stay equal to that file. */
-import { type Crop, fitCrop, type Size } from '../../../packages/contracts/src/crop.ts';
+import { type Crop, fitCrop, type PhotoFlag, type Preset, type Size } from '@batch-id/contracts';
 import { type Face, type FaceFinder, faceSize } from './faces.ts';
 import { blur, cut, type Pixels, type Point } from './pixels.ts';
 
@@ -12,28 +12,35 @@ const SHARPNESS_SIZE = 128;
 const MIN_ROTATION = 1;
 const TOLERANCE = 0.07;
 
-export interface Preset extends Size {
-  eyeLine: number;
-  headHeight: number;
-}
+/** The part of a photo size that decides the crop. */
+export type CropRules = Pick<Preset, 'width' | 'height' | 'eyeLine' | 'headHeight'>;
 
 export interface Analysis extends Size {
   crop: Crop;
-  flags: string[];
+  flags: PhotoFlag[];
   faceCount: number;
   face: Face | null;
 }
 
-/** `size` is that of the upright original; `pixels` is a smaller copy of it. */
-export async function analysePhoto(size: Size, pixels: Pixels, preset: Preset, finder: FaceFinder): Promise<Analysis> {
-  const faces = await finder.find(pixels);
+/**
+ * `size` is that of the upright original; `pixels` is a smaller copy of it. Given an area, chosen by the
+ * user, looks only there and uses the face nearest to its centre.
+ */
+export async function analysePhoto(
+  size: Size,
+  pixels: Pixels,
+  preset: CropRules,
+  finder: FaceFinder,
+  area?: Crop,
+): Promise<Analysis> {
+  const faces = area ? await findIn(area, size, pixels, finder) : await finder.find(pixels);
   const aspect = preset.width / preset.height;
-  const flags: string[] = [];
+  const flags: PhotoFlag[] = [];
   let face: Face | null = null;
   let crop: Crop;
   if (!faces[0]) {
     flags.push('no_face');
-    crop = fitCrop(size, aspect, { centreX: size.width / 2, centreY: size.height / 2, height: Infinity, angle: 0 });
+    crop = area ?? fitCrop(size, aspect, { centreX: size.width / 2, centreY: size.height / 2, height: Infinity, angle: 0 });
   } else {
     if (faces.length > 1) flags.push('multiple_faces');
     if (sharpness(pixels, faces[0]) < MIN_SHARPNESS) flags.push('blurry');
@@ -55,6 +62,39 @@ export async function analysePhoto(size: Size, pixels: Pixels, preset: Preset, f
   }
   if (Math.round(crop.height) < preset.height) flags.push('low_resolution');
   return { width: size.width, height: size.height, crop, flags, faceCount: faces.length, face };
+}
+
+async function findIn(area: Crop, size: Size, pixels: Pixels, finder: FaceFinder): Promise<Face[]> {
+  const scale = size.width / pixels.width;
+  const turn = (area.angle * Math.PI) / 180;
+  const [cos, sin] = [Math.abs(Math.cos(turn)), Math.abs(Math.sin(turn))];
+  const across = (area.width * cos + area.height * sin) / 2;
+  const down = (area.width * sin + area.height * cos) / 2;
+  const left = Math.max(0, Math.floor((area.centreX - across) / scale));
+  const top = Math.max(0, Math.floor((area.centreY - down) / scale));
+  const right = Math.min(pixels.width, Math.ceil((area.centreX + across) / scale));
+  const bottom = Math.min(pixels.height, Math.ceil((area.centreY + down) / scale));
+
+  const width = right - left;
+  const data = new Uint8ClampedArray(width * (bottom - top) * 4);
+  for (let y = top; y < bottom; y++) {
+    const from = (y * pixels.width + left) * 4;
+    data.set(pixels.data.subarray(from, from + width * 4), (y - top) * width * 4);
+  }
+  const moved = ([x, y]: Point): Point => [x + left, y + top];
+  const faces = (await finder.find({ data, width, height: bottom - top })).map((face): Face => {
+    const [x1, y1, x2, y2] = face.box;
+    return {
+      ...face,
+      leftEye: moved(face.leftEye),
+      rightEye: moved(face.rightEye),
+      chin: moved(face.chin),
+      box: [...moved([x1, y1]), ...moved([x2, y2])],
+    };
+  });
+  const distance = ({ box }: Face) =>
+    Math.hypot((box[0] + box[2]) / 2 - area.centreX / scale, (box[1] + box[3]) / 2 - area.centreY / scale);
+  return faces.sort((a, b) => distance(a) - distance(b)).slice(0, 1);
 }
 
 function enlarged(face: Face, scale: number): Face {

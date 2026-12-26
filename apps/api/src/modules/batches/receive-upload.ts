@@ -1,10 +1,9 @@
 import { randomUUID } from 'node:crypto';
-import type { Rejection, Upload, UploadKind } from '@batch-id/contracts';
+import { detectFormat, SIGNATURE_BYTES, type Rejection, type Upload, type UploadKind } from '@batch-id/contracts';
 import type { Logger } from 'pino';
 import type { UseDatabase } from '../../db/client.ts';
 import { AppError } from '../../http/errors.ts';
 import { ChecksumMismatchError, type ObjectStorage } from '../../storage/object-storage.ts';
-import { detectFormat, SIGNATURE_BYTES } from './file-type.ts';
 import { beginUpload, finishUpload, getUpload, markObjectDeleted, rejectUpload, type UploadRef } from './queries.ts';
 
 interface UploadDependencies {

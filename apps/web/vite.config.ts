@@ -36,6 +36,7 @@ export default defineConfig({
       },
     }),
   ],
+  worker: { format: 'es' },
   build: {
     // Small fonts would otherwise be put into the CSS, where the Content-Security-Policy blocks them.
     assetsInlineLimit: (file) => (file.endsWith('.woff2') ? false : undefined),

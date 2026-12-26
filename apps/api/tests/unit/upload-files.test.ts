@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { getPlatformProxy } from 'wrangler';
 import { displayName } from '../../src/modules/batches/file-name.ts';
-import { detectFormat } from '../../src/modules/batches/file-type.ts';
+import { detectFormat } from '@batch-id/contracts';
 import { ChecksumMismatchError, type ObjectStorage } from '../../src/storage/object-storage.ts';
 import { createR2Storage, type R2Bucket } from '../../src/storage/r2-storage.ts';
 

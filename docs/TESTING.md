@@ -7,6 +7,7 @@
 | End-to-end tests in a browser | `npm run test:e2e` | `npm run build`, `npm run worker:setup`, `npm run dataset:download`, `TEST_DATABASE_URL`, Chrome or Edge |
 | Image worker | `npm run worker:test` | `npm run worker:setup` |
 | Face detection accuracy | `npm run worker:test:accuracy` | `npm run worker:setup`, `npm run dataset:download` |
+| Photo processing in the browser | `npm run test:processing` | `npm run dataset:download`, `npm run worker:setup`, once `npm run test:processing:record` |
 | Image worker with a database | `npm run worker:test:integration` | `npm run worker:setup`, `TEST_DATABASE_URL` |
 
 Apply migrations to the test database first by running `npm run db:migrate` with `DATABASE_URL` set to the test URL.
@@ -48,6 +49,22 @@ Known weaknesses:
 - **Covered faces** (masks, hands, instruments) may not be found, or have misplaced points.
 - **Crown:** estimated from the eyes and chin, so tall hair or a hat can reach the top edge.
 - **The thresholds were chosen with the same photos** that measure them, so expect somewhat worse results on others. The set has few phone selfies and is not balanced by skin tone or age. Test with your own typical photos before release.
+
+## Photo processing in the browser
+
+The code in `apps/web/src/processing` is meant to replace the image worker. **The app does not use it yet.** Its tests run in a real browser and compare it with the worker, using the worker's own accuracy tests. Choose the browser with the `BROWSER` environment variable: `chrome` (the default), `msedge`, `firefox` or `webkit`. The last two must first be installed with `node node_modules/playwright-core/cli.js install firefox webkit`.
+
+Measured on 2026-12-26 with the same 120 photos:
+
+| Browser | Same faces and flags as the worker | Crops differ by, as a share of their height |
+|---|---|---|
+| Chrome 159, Edge 159 | 118 | Median 0.01%, at most 1.90% |
+| Firefox 162 | 119 | Median 0.01%, at most 1.90% |
+| WebKit 27.2 | 118 | Median 0.01%, at most 1.88% |
+
+The WebKit that Playwright offers for Windows cannot draw in a worker, so there the code runs on the page. Test Safari on a Mac by hand.
+
+`node tests/processing/background-tab.ts` measures whether processing goes on while the user looks at another tab. In Chrome and Edge it was not slower over 10 seconds. Longer times were not measured.
 
 ## Security tests
 

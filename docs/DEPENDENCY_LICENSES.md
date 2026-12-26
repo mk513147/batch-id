@@ -10,6 +10,7 @@ Direct dependencies, checked on 2026-12-24 against npm and PyPI. `npm audit` rep
 | react-router | 8.5.5 | MIT | Page routing |
 | @tanstack/react-query | 5.108.9 | MIT | Loading and caching API data in the web app |
 | @fontsource-variable/hanken-grotesk | 5.3.0 | OFL-1.1 | The typeface, served with the web app and never from a font service |
+| @litertjs/core | 2.6.0 | Apache-2.0 | Running the face models in the browser. Served with the web app |
 | jose | 6.3.1 | MIT | Checking session token signatures |
 | express | 5.3.0 | MIT | API framework |
 | helmet | 9.0.0 | MIT | Security headers |

@@ -1,6 +1,9 @@
 /** Port of services/worker/src/batchid_worker/vision/faces.py. Constants must stay equal to that file. */
-import { type CompiledModel, loadAndCompile, loadLiteRt, Tensor } from '@litertjs/core';
+import { type CompiledModel, loadAndCompile, Tensor } from '@litertjs/core';
+import detectorModel from './models/blaze_face_full_range.tflite?url';
+import landmarkModel from './models/face_landmarks_detector.tflite?url';
 import { angleBetween, apply, blur, cut, type Matrix, placement, type Pixels, type Point, rotation } from './pixels.ts';
+import { startRuntime } from './runtime.ts';
 
 const DETECTOR_SIZE = 192;
 const DETECTOR_GRID = 48;
@@ -38,6 +41,9 @@ const distance = (a: Point, b: Point) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 const sigmoid = (value: number) => 1 / (1 + Math.exp(-Math.min(Math.max(value, -50), 50)));
 const degrees = (value: number) => (value * 180) / Math.PI;
 
+/** Can be started only once in each worker. */
+let runtime: Promise<void> | undefined;
+
 export class FaceFinder {
   private readonly detector: CompiledModel;
   private readonly landmarks: CompiledModel;
@@ -47,14 +53,14 @@ export class FaceFinder {
     this.landmarks = landmarks;
   }
 
-  static async load(runtime: string, models: string): Promise<FaceFinder> {
-    // In a worker, the runtime would look for its .wasm file next to the worker's script.
-    Object.assign(globalThis, { Module: { locateFile: (file: string) => runtime + file } });
-    await loadLiteRt(runtime);
+  static async load(): Promise<FaceFinder> {
+    runtime ??= startRuntime();
+    runtime.catch(() => (runtime = undefined));
+    await runtime;
     const options = { accelerator: 'wasm' } as const;
     return new FaceFinder(
-      await loadAndCompile(`${models}blaze_face_full_range.tflite`, options),
-      await loadAndCompile(`${models}face_landmarks_detector.tflite`, options),
+      await loadAndCompile(detectorModel, options),
+      await loadAndCompile(landmarkModel, options),
     );
   }
 

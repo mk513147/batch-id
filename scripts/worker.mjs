@@ -35,7 +35,9 @@ if (action === 'setup') {
   run(venvPython, ['-m', action === 'test' ? 'pytest' : 'batchid_worker', ...args]);
 } else if (action === 'dataset') {
   run(venvPython, [join(import.meta.dirname, 'dataset', 'download_images.py')]);
+} else if (action === 'record') {
+  run(venvPython, [join(import.meta.dirname, '..', 'tests', 'processing', 'suite.py'), 'record']);
 } else {
-  console.error('Usage: node scripts/worker.mjs setup | test | dataset | run <command>');
+  console.error('Usage: node scripts/worker.mjs setup | test | dataset | record | run <command>');
   process.exit(2);
 }

@@ -65,7 +65,9 @@ Consequences:
 | 2026-12-24 | Workbox through vite-plugin-pwa, caching only the application's own files | Maintained, and photographs must never be cached |
 | 2026-12-24 | The editor is written for this application, without an image-editing library | It moves one image behind a frame. Browser features cover that |
 | 2026-12-24 | Photos are turned with OpenCV, not Pillow | Pillow's rotation made photos slightly darker |
-
+| 2026-12-26 | Photos will be processed in the browser, and only finished photos stored. The image worker stays until that is complete | Originals never leave the user's computer, and there is no worker to host |
+| 2026-12-26 | LiteRT.js for the face models in the browser | Google's own runtime for the same model files. It contacts no other server |
+| 2026-12-26 | Own ZIP reader in the browser, no library | Browsers can already decompress. What remains is small, and the limits against hostile files are ours |
 
 ## Photo analysis
 

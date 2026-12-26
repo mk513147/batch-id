@@ -386,6 +386,7 @@ Find the message you see. After changing `.env`, always stop and restart window 
 | `npm run worker:test:integration` | Image worker tests against `TEST_DATABASE_URL` |
 | `npm run dataset:download` | Download the test photos for the accuracy tests (about 40 MB) |
 | `npm run worker:test:accuracy` | Measure face detection and cropping on the test photos |
+| `npm run test:processing` | Test photo processing in the browser. See [TESTING.md](TESTING.md#photo-processing-in-the-browser) |
 
 "Worker" in command names means the Python image worker, not Cloudflare Workers.
 

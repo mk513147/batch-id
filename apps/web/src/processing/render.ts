@@ -1,6 +1,6 @@
 /** Makes the final photo in the browser, like services/worker/src/batchid_worker/vision/render.py. */
-import type { Crop, Size } from '../../../packages/contracts/src/crop.ts';
-import { createCanvas, encode } from './canvas.ts';
+import type { Crop, OutputFormat, Size } from '@batch-id/contracts';
+import { crc32 } from './crc32.ts';
 
 const MARGIN = 4;
 /** Shrinking a crop at least this much hides the slight softening of the much faster canvas. */
@@ -8,27 +8,26 @@ const SOFTENING_HIDDEN = 2.5;
 const STEPS = 1024;
 
 export async function renderPhoto(
-  photo: ImageBitmap,
+  photo: ImageBitmap | OffscreenCanvas,
   crop: Crop,
-  size: Size,
-  dpi: number,
-  format: 'jpeg' | 'png',
+  { dpi, format, ...size }: Size & { dpi: number; format: OutputFormat },
 ): Promise<Blob> {
   const straight = straighten(photo, crop, size);
 
-  const output = createCanvas(size.width, size.height);
-  output.context.putImageData(resize(straight, size), 0, 0);
+  const output = new OffscreenCanvas(size.width, size.height);
+  output.getContext('2d')!.putImageData(resize(straight, size), 0, 0);
   // Chrome halves the colour resolution of JPEG files below quality 1.
-  const blob = await encode(output.canvas, `image/${format}`, 1);
+  const blob = await output.convertToBlob({ type: `image/${format}`, quality: 1 });
   const content = new Uint8Array(await blob.arrayBuffer());
   return new Blob([format === 'png' ? pngWithDpi(content, dpi) : jpegWithDpi(content, dpi)], { type: blob.type });
 }
 
-function straighten(photo: ImageBitmap, crop: Crop, size: Size): ImageData {
+function straighten(photo: ImageBitmap | OffscreenCanvas, crop: Crop, size: Size): ImageData {
   const width = Math.max(1, Math.round(crop.width));
   const height = Math.max(1, Math.round(crop.height));
   if (crop.angle !== 0 && crop.height < size.height * SOFTENING_HIDDEN) return turnSharply(photo, crop, width, height);
-  const { canvas, context } = createCanvas(width + 2 * MARGIN, height + 2 * MARGIN);
+  const canvas = new OffscreenCanvas(width + 2 * MARGIN, height + 2 * MARGIN);
+  const context = canvas.getContext('2d', { willReadFrequently: true })!;
   context.imageSmoothingQuality = 'high';
   context.translate(canvas.width / 2, canvas.height / 2);
   context.scale(width / crop.width, height / crop.height);
@@ -38,7 +37,7 @@ function straighten(photo: ImageBitmap, crop: Crop, size: Size): ImageData {
 }
 
 /** Turns the crop with a Lanczos filter, which keeps detail that the canvas would soften. */
-function turnSharply(photo: ImageBitmap, crop: Crop, width: number, height: number): ImageData {
+function turnSharply(photo: ImageBitmap | OffscreenCanvas, crop: Crop, width: number, height: number): ImageData {
   const turn = (crop.angle * Math.PI) / 180;
   const cos = Math.cos(turn);
   const sin = Math.sin(turn);
@@ -48,7 +47,7 @@ function turnSharply(photo: ImageBitmap, crop: Crop, width: number, height: numb
   const top = Math.max(0, Math.floor(crop.centreY - reachY));
   const across = Math.min(photo.width, Math.ceil(crop.centreX + reachX)) - left;
   const down = Math.min(photo.height, Math.ceil(crop.centreY + reachY)) - top;
-  const { context } = createCanvas(across, down);
+  const context = new OffscreenCanvas(across, down).getContext('2d', { willReadFrequently: true })!;
   context.drawImage(photo, -left, -top);
   const { data } = context.getImageData(0, 0, across, down);
   const result = new ImageData(width, height);
@@ -162,15 +161,6 @@ function pngWithDpi(file: Uint8Array, dpi: number): Uint8Array<ArrayBuffer> {
   view.setUint32(17, crc32(chunk.subarray(4, 17)));
   // The signature and the first chunk always take 33 bytes.
   return joined(file.subarray(0, 33), chunk, file.subarray(33));
-}
-
-function crc32(bytes: Uint8Array): number {
-  let crc = -1;
-  for (const byte of bytes) {
-    crc ^= byte;
-    for (let bit = 0; bit < 8; bit++) crc = (crc >>> 1) ^ (crc & 1 ? 0xedb88320 : 0);
-  }
-  return ~crc >>> 0;
 }
 
 function joined(...parts: Uint8Array[]): Uint8Array<ArrayBuffer> {
