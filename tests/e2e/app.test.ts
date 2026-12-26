@@ -25,8 +25,6 @@ const problems: string[] = [];
 beforeAll(async () => {
   if (!existsSync(PORTRAIT)) throw new Error('Download the test photos first: npm run dataset:download');
   await db.connect();
-  // The image worker takes the oldest job, so jobs left by other suites would run first.
-  await db.query('DELETE FROM app.processing_jobs');
   [system, browser] = await Promise.all([startSystem(), launchBrowser()]);
   context = await browser.newContext({ acceptDownloads: true, viewport: { width: 1200, height: 900 } });
   context.on('weberror', (event) => problems.push(String(event.error())));
@@ -66,38 +64,35 @@ beforeEach(() => {
 it('creates an account', async () => {
   await signUp(page, `e2e-${Date.now()}@example.com`);
   await see('50 left');
-  await see('Batches you upload appear here.');
+  await see('Your batches appear here.');
 });
 
-it('recovers an upload after losing the connection, and charges it once', async () => {
-  await button('Upload photos').click();
-  await page.getByRole('heading', { name: 'Upload photos' }).waitFor();
+const cropText = () => page.getByText(/^Original/).textContent();
+let editedCrop: string | null = null;
+
+it('prepares photos on this computer, without sending them', async () => {
+  const sent: string[] = [];
+  page.on('request', (request) => {
+    if (request.method() !== 'GET') sent.push(`${request.method()} ${new URL(request.url()).pathname}`);
+  });
+  await button('Add photos').click();
+  await page.getByRole('heading', { name: 'Add photos' }).waitFor();
   batchPath = new URL(page.url()).pathname;
-  await context.setOffline(true);
-  await see('You are offline.');
-  await page.locator('input[type=file]').setInputFiles(PORTRAIT);
-  // The first automatic retry comes after 2 seconds, still offline. The next one succeeds.
-  await page.waitForTimeout(3_000);
-  await context.setOffline(false);
-  await see(/1 accepted, 0 rejected/);
   await page.locator('input[type=file]').setInputFiles([PORTRAIT, TWO_PEOPLE]);
-  await see(/2 accepted, 1 rejected/);
-});
-
-it('keeps processing after the page is closed', async () => {
-  await button('Process photos').click();
-  await see(/of 2 processed|to check/);
-  await page.goto('about:blank');
-  await page.goto(`${ORIGIN}/batches`);
-  await link(/^2 photos/).click();
+  await see(/2 added, 0 not added/);
+  await page.locator('input[type=file]').setInputFiles(PORTRAIT);
+  await see(/2 added, 1 not added/);
+  await button('Prepare 2 photos').click();
+  await page.getByRole('dialog', { name: 'Preparing your photos…' }).waitFor();
+  await see('Keep this tab open until we finish.');
   await see('1 ready, 1 to check, 0 failed', 40_000);
+  expect(sent).toEqual(['POST /api/batches']);
 });
 
-it('saves a crop that was dragged and zoomed', async () => {
-  await link('Edit two people.jpg').or(link(/^Edit 010d9a7f/)).click();
+it('keeps a crop that was dragged and zoomed', async () => {
+  await link(/^Edit 010d9a7f/).click();
   const stage = page.getByRole('application');
   await stage.scrollIntoViewIfNeeded();
-  const cropText = () => page.getByText(/^Original/).textContent();
   const before = await cropText();
   const box = (await stage.boundingBox())!;
   const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
@@ -107,19 +102,33 @@ it('saves a crop that was dragged and zoomed', async () => {
   await page.mouse.up();
   await page.mouse.wheel(0, 100);
   await expect.poll(cropText).not.toBe(before);
-  const edited = await cropText();
-  await button(/^Save/).click();
+  editedCrop = await cropText();
+  await button('Done').click();
   await page.getByRole('heading', { name: 'Your photos' }).waitFor();
   await see('2 ready, 0 to check');
-  await link(/^Edit 010d9a7f/).click();
-  await expect.poll(cropText).toBe(edited);
-  await link('All photos').click();
 });
 
-it('makes the final photos and downloads them, one by one and together', async () => {
+it('asks before unsaved photos are lost', async () => {
+  await link('Plans').click();
+  await button('Stay here').click();
+  expect(new URL(page.url()).pathname).toBe(batchPath);
+});
+
+it('saves the finished photos in spite of a lost connection, and charges each once', async () => {
   await page.getByRole('checkbox', { name: /too few pixels/ }).check();
-  await button('Make 2 photos').click();
-  await see('2 photos ready to download.');
+  await context.setOffline(true);
+  await see('You are offline.');
+  await button('Save 2 photos').click();
+  await page.getByRole('dialog', { name: 'Saving your photos…' }).waitFor();
+  // The first automatic retry comes after 2 seconds, still offline. The next one succeeds.
+  await page.waitForTimeout(3_000);
+  await context.setOffline(false);
+  await see('2 photos ready to download.', 40_000);
+  const account = await context.request.get(`${ORIGIN}/api/account`);
+  expect(((await account.json()) as { data: { usage: object } }).data.usage).toMatchObject({ used: 2, reserved: 0 });
+});
+
+it('downloads the finished photos, one by one and together', async () => {
   const save = async (name: string | RegExp) => {
     const [download] = await Promise.all([page.waitForEvent('download'), link(name).click()]);
     expect(await download.failure()).toBeNull();
@@ -146,6 +155,20 @@ image = Image.open(sys.argv[2]); image.load(); print(*image.size)`;
   ]);
 });
 
+it('opens a saved photo with its crop when the original is chosen again after a reload', async () => {
+  await page.reload();
+  await see('2 ready, 0 to check');
+  await link(/^Edit 010d9a7f/).click();
+  await see('Only the finished photo is stored.');
+  await page.locator('input[type=file]').setInputFiles(TWO_PEOPLE);
+  await expect.poll(cropText, { timeout: 40_000 }).toBe(editedCrop);
+  await link('All photos').click();
+  // Nothing has changed, so there is nothing to save.
+  await see('2 photos ready to download.');
+  await page.goto(`${ORIGIN}/batches`);
+  await see('2 photos ready to download');
+});
+
 it("refuses another user's requests for the batch and its photos", async () => {
   const own = await context.request.get(`${ORIGIN}/api${batchPath}`);
   const { data } = (await own.json()) as { data: { photos: { id: string }[] } };
@@ -153,12 +176,12 @@ it("refuses another user's requests for the batch and its photos", async () => {
   await signUp(await stranger.newPage(), `stranger-${Date.now()}@example.com`);
   const photo = `${batchPath}/photos/${data.photos[0]!.id}`;
   const headers = { Origin: ORIGIN };
-  for (const path of [batchPath, `${batchPath}/download`, `${photo}/preview`, `${photo}/output`]) {
+  for (const path of [batchPath, `${batchPath}/download`, `${photo}/output`]) {
     expect((await context.request.get(`${ORIGIN}/api${path}`)).status(), path).toBe(200);
     expect((await stranger.request.get(`${ORIGIN}/api${path}`)).status(), path).toBe(404);
   }
   expect((await stranger.request.delete(`${ORIGIN}/api${batchPath}`, { headers })).status()).toBe(404);
-  expect((await stranger.request.put(`${ORIGIN}/api${photo}/skipped`, { headers, data: { skipped: true } })).status()).toBe(404);
+  expect((await stranger.request.delete(`${ORIGIN}/api${photo}/output`, { headers })).status()).toBe(404);
   await stranger.close();
 });
 
@@ -172,6 +195,7 @@ it('fits a small phone', async () => {
     expect(await phone.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), path).toBeLessThanOrEqual(0);
   }
   await phone.getByRole('link', { name: /^Edit 2c46/ }).click();
+  await phone.locator('input[type=file]').setInputFiles(PORTRAIT);
   await phone.getByRole('application').waitFor();
   expect(await phone.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
   await phone.close();
@@ -205,8 +229,8 @@ it('deletes every file before it says so', async () => {
     'SELECT storage_key AS key FROM app.stored_objects WHERE batch_id = $1 AND deleted_at IS NULL',
     [batchId],
   );
-  // For each photo: the original, a preview and a final photo.
-  expect(rows).toHaveLength(6);
+  // Only the finished photos.
+  expect(rows).toHaveLength(2);
   for (const { key } of rows) expect(await system.fileExists(key)).toBe(true);
   await page.goto(ORIGIN + batchPath);
   await button('Delete now').click();
@@ -223,5 +247,5 @@ it('caused no script errors and logged nothing private', () => {
   expect(problems).toEqual([]);
   const logs = system.logs();
   expect(logs).not.toMatch(/"level":(50|60)/);
-  expect(logs).not.toMatch(/2c4657c4bdff9441|example\.com|leftEye|centreX/);
+  expect(logs).not.toMatch(/2c4657c4bdff9441|X-Photo-Details|example\.com|leftEye|centreX/);
 });

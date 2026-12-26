@@ -21,13 +21,29 @@ function placeInFrame(size: Size, crop: Omit<Crop, 'width'>): CSSProperties {
 }
 
 interface PhotoImageProps {
+  /** A preview in this tab's memory. */
   src: string;
   alt: string;
   size: Size;
   crop: Omit<Crop, 'width'>;
 }
 
+/** An original as its crop shows it. */
 export function PhotoImage({ src, alt, size, crop }: PhotoImageProps) {
+  return (
+    <img
+      src={src}
+      alt={alt}
+      loading="lazy"
+      draggable={false}
+      className="absolute max-w-none select-none"
+      style={placeInFrame(size, crop)}
+    />
+  );
+}
+
+/** A finished photo from the server, filling its frame. */
+export function FinishedImage({ src, alt }: { src: string; alt: string }) {
   const queryClient = useQueryClient();
   const [attempt, setAttempt] = useState<'first' | 'second' | 'failed'>('first');
 
@@ -39,7 +55,7 @@ export function PhotoImage({ src, alt, size, crop }: PhotoImageProps) {
   };
 
   if (attempt === 'failed') {
-    return <p className="absolute inset-0 grid place-items-center p-2 text-center text-sm">Preview not available</p>;
+    return <p className="absolute inset-0 grid place-items-center p-2 text-center text-sm">Photo not available</p>;
   }
   return (
     <img
@@ -47,8 +63,7 @@ export function PhotoImage({ src, alt, size, crop }: PhotoImageProps) {
       alt={alt}
       loading="lazy"
       draggable={false}
-      className="absolute max-w-none select-none"
-      style={placeInFrame(size, crop)}
+      className="absolute inset-0 size-full object-contain select-none"
       onError={() => void retry()}
     />
   );

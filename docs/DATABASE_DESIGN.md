@@ -21,10 +21,10 @@ The schema is defined by the files in `db/migrations`. All tables are in the `ap
 | `usage_records` | Photos used and reserved per user and calendar month (UTC) | Yes |
 | `quota_reservations` | Quota held by one upload until it finishes or expires | Yes |
 | `upload_batches` | Lifecycle and `expires_at`, fixed at creation | Yes |
-| `uploads` | One row per file sent, with its result. Makes retries safe and reports ZIP results | Yes |
-| `images` | One row per accepted photo, with its size, flags, face position and crop | Yes |
+| `uploads` | One row per file sent, with its result | Only by the old server processing |
+| `images` | One row per saved photo: name, checksum of the original, size, flags and crop. Face positions only for photos processed on the server | Yes |
 | `stored_objects` | One row per stored file, so each deletion is confirmed and retried | Yes |
-| `processing_jobs` | Job queue with attempts and leases | Yes, for ZIP files, photo analysis and final photos |
+| `processing_jobs` | Job queue with attempts and leases | Only by the old server processing |
 | `crop_presets` | Output sizes and face position. `user_id` is null for shared presets | Yes, three shared sizes and users' own |
 
 There is no `sessions` table: Supabase Auth manages sessions.
@@ -40,6 +40,12 @@ Composite foreign keys such as `(batch_id, user_id)` stop a row from pointing at
 | `reserve_quota` | Checks both limits and holds quota for one upload |
 | `settle_quota` | Charges accepted photos and returns the rest |
 | `release_expired_quota` | Returns quota held by abandoned uploads |
+| `set_size` | Sets the photo size of an open batch and removes finished photos of another size |
+| `begin_save` | Checks the plan's limits, holds quota and registers the finished photo about to be stored |
+| `finish_save` | Adds a stored finished photo or replaces its earlier version, and charges it the first time |
+| `cancel_save` | Ends a failed save, returning its quota |
+| `remove_output` | Takes a finished photo out of an open batch |
+| `photo_key` | Makes the quota key of a photo from its checksum, so saving it again in the same batch is free |
 | `begin_upload` | Checks the plan's limits, holds quota and registers the file about to be stored |
 | `finish_upload` | Accepts a stored photo and charges it, or queues a ZIP |
 | `finish_extraction` | Adds a ZIP's photos and charges them, all or nothing |

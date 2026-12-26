@@ -1,6 +1,6 @@
 # Batch ID
 
-Web application for batch processing ID and passport photographs: upload, automatic face alignment, manual crop correction, and temporary private storage.
+Web application for batch processing ID and passport photographs: automatic face alignment and manual crop correction in the browser, and temporary private storage of the finished photos.
 
 **Status: all 7 stages of Version 1 are built. Nothing is deployed.** What is left before launch is in [Architecture](docs/ARCHITECTURE.md#before-launch).
 
@@ -8,17 +8,17 @@ Web application for batch processing ID and passport photographs: upload, automa
 
 **New to this?** Follow the [step-by-step setup guide](docs/DEVELOPMENT_GUIDE.md). It assumes no technical knowledge.
 
-Requires Node.js 24.15+, Python 3.13, PostgreSQL 17 or 18, and a free Supabase project for sign-in. With the [databases](docs/DEVELOPMENT_GUIDE.md#part-3-create-the-databases) and [Supabase](docs/DEVELOPMENT_GUIDE.md#part-4-set-up-sign-in-with-supabase) ready:
+Requires Node.js 24.15+, PostgreSQL 17 or 18, and a free Supabase project for sign-in. With the [databases](docs/DEVELOPMENT_GUIDE.md#part-3-create-the-databases) and [Supabase](docs/DEVELOPMENT_GUIDE.md#part-4-set-up-sign-in-with-supabase) ready:
 
 ```
 npm install
-npm run worker:setup
 copy .env.example .env      # then fill in the values
 npm run db:migrate
 npm run dev:api             # terminal 1
 npm run dev:web             # terminal 2, http://localhost:5173
-npm run worker:run          # terminal 3, opens ZIP files, crops photos, cleans up
 ```
+
+The Python image worker in `services/worker` is no longer used by the app. It remains as the reference for tests until it is removed.
 
 ## Documentation
 

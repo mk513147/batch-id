@@ -8,7 +8,7 @@ import { formatDateTime, formatPhotos, formatTimeLeft, hoursUntil } from '../../
 const EXPIRES_SOON_HOURS = 12;
 
 function progress(batch: BatchSummary): string {
-  if (batch.status === 'open') return 'Not processed yet';
+  if (batch.status === 'open') return batch.finished > 0 ? `${formatPhotos(batch.finished)} ready to download` : 'No finished photos yet';
   if (batch.processing > 0) return `Processing: ${batch.photoCount - batch.processing} of ${batch.photoCount} done`;
   const parts = [];
   if (batch.needsReview > 0) parts.push(`${batch.needsReview} to check`);
@@ -18,7 +18,7 @@ function progress(batch: BatchSummary): string {
 
 /** A dot that tells batches apart at a glance. The text next to it says the same. */
 function dotColour(batch: BatchSummary): string {
-  if (batch.status === 'open') return 'ring-2 ring-inset ring-edge';
+  if (batch.status === 'open' && batch.finished === 0) return 'ring-2 ring-inset ring-edge';
   if (batch.processing > 0) return 'bg-cobalt animate-working';
   return batch.needsReview > 0 ? 'bg-amber-500' : 'bg-green-700';
 }

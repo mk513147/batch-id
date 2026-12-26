@@ -5,6 +5,8 @@ import { formatTimeLeft } from '../src/lib/format.ts';
 import { watchForInstallOffer } from '../src/features/pwa/install.ts';
 import { account, answer, batchOf, click, photoOf, PRESETS, renderAt, signedOut, stubApi, type } from './support.tsx';
 
+vi.mock('../src/processing/photo-processor.ts', async () => (await import('./fake-processor.ts')).fakeModule);
+
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
@@ -33,7 +35,7 @@ describe('batch history', () => {
       'GET /api/account': { data: account },
       'GET /api/batches': page([
         summary({ processing: 1, expiresAt: inHours(5) }),
-        summary({ needsReview: 1, finished: 3 }),
+        summary({ status: 'open', finished: 3 }),
         summary({ status: 'deleting' }),
         summary({ status: 'deleted', deletedAt: '2026-12-24T12:00:00Z', photoCount: 1 }),
       ]),
@@ -42,7 +44,7 @@ describe('batch history', () => {
     const items = await screen.findAllByRole('listitem');
     expect(items[0]!.textContent).toContain('Processing: 3 of 4 done');
     expect(within(items[0]!).getByText(/5 hours left/).className).toContain('amber');
-    expect(items[1]!.textContent).toContain('1 to check, 3 photos ready to download');
+    expect(items[1]!.textContent).toContain('3 photos ready to download');
     expect(items[2]!.textContent).toContain('Deleting files…');
     expect(items[3]!.textContent).toMatch(/^1 photo.*Deleted /);
     expect(within(items[0]!).getByRole('link')).toBeTruthy();
@@ -84,12 +86,12 @@ describe('deleting a batch', () => {
   it('asks first, then says it is deleted only once that is confirmed', async () => {
     const batch = batchOf([photoOf()]);
     const path = `/api/batches/${batch.id}`;
-    const { calls } = { calls: stubApi({
+    const calls = stubApi({
       'GET /api/account': { data: account },
       'GET /api/presets': { data: PRESETS },
       [`GET ${path}`]: { data: batch },
       [`DELETE ${path}`]: { data: { ...batch, status: 'deleting', photos: [] } },
-    }) };
+    });
     renderAt(`/batches/${batch.id}`);
     fireEvent.click(await screen.findByRole('button', { name: 'Delete now' }));
     await answer('Keep them');
@@ -159,7 +161,7 @@ describe('account page', () => {
   it('explains retention and changes the password', async () => {
     const calls = stubApi({ 'GET /api/account': { data: account }, 'POST /api/auth/password': { data: { status: 'password_set' } } });
     renderAt('/account');
-    expect(await screen.findByText(/a batch is deleted 1 day after you create it/)).toBeTruthy();
+    expect(await screen.findByText(/a batch is deleted 1 day after you create it. You can/)).toBeTruthy();
     type('New password', 'a better password');
     click('Save password');
     await screen.findByText('Your password was changed.');

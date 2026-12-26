@@ -8,7 +8,7 @@ export default defineConfig({
     react(),
     tailwindcss(),
     VitePWA({
-      // A new version waits until the user agrees, because reloading would lose uploads and unsaved crops.
+      // A new version waits until the user agrees, because reloading would lose photos that are not saved yet.
       registerType: 'prompt',
       includeAssets: ['icons/icon.svg', 'icons/apple-touch-icon.png'],
       manifest: {

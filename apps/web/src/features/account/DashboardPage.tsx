@@ -41,7 +41,7 @@ export function DashboardPage() {
             <p className="text-figure font-bold tabular-nums">{available} left</p>
             <p className="mt-3">
               {usage.used} of {plan.maxImagesPerPeriod} used
-              {usage.reserved > 0 && `, ${usage.reserved} uploading`}
+              {usage.reserved > 0 && `, ${usage.reserved} being saved`}
             </p>
           </div>
           <QuotaGrid used={usage.used} reserved={usage.reserved} max={plan.maxImagesPerPeriod} />

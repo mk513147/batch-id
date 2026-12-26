@@ -22,7 +22,7 @@ export function NewBatchButton({ look }: { look?: ButtonLook }) {
     <div className="space-y-3">
       <Button look={look} disabled={create.isPending} onClick={() => create.mutate()}>
         <Icon name="upload" />
-        Upload photos
+        Add photos
       </Button>
       {create.error && <ErrorNotice error={create.error} />}
     </div>

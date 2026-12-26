@@ -12,6 +12,7 @@ import { BatchPage } from '../features/uploads/BatchPage.tsx';
 import { HistoryPage } from '../features/batches/HistoryPage.tsx';
 import { HomePage } from '../features/home/HomePage.tsx';
 import { EditorPage } from '../features/photos/EditorPage.tsx';
+import { BatchLayout } from '../features/workspace/BatchLayout.tsx';
 import { AccountLayout } from './AccountLayout.tsx';
 import { AuthLayout } from './AuthLayout.tsx';
 import { RootLayout } from './RootLayout.tsx';
@@ -39,8 +40,14 @@ export const routes: RouteObject[] = [
           { path: '/plans', element: <PlansPage /> },
           { path: '/account', element: <AccountPage /> },
           { path: '/batches', element: <HistoryPage /> },
-          { path: '/batches/:batchId', element: <BatchPage /> },
-          { path: '/batches/:batchId/photos/:photoId', element: <EditorPage /> },
+          {
+            path: '/batches/:batchId',
+            element: <BatchLayout />,
+            children: [
+              { index: true, element: <BatchPage /> },
+              { path: 'photos/:photoId', element: <EditorPage /> },
+            ],
+          },
         ],
       },
       { path: '*', element: <MessagePage title="Page not found" message="Check the address and try again." /> },

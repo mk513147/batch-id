@@ -28,7 +28,8 @@ Branch on `code`, never on `message`. `issues` appears only with `VALIDATION_FAI
 | `WEAK_PASSWORD`, `SAME_PASSWORD` | 400 |
 | `LINK_EXPIRED`, `LINK_OTHER_BROWSER` | 400 |
 | `PLAN_NOT_AVAILABLE` | 403 |
-| `BATCH_CLOSED`, `BATCH_NOT_READY` | 409 |
+| `BATCH_CLOSED`, `BATCH_NOT_READY`, `BATCH_LIMIT`, `MONTH_LIMIT` | 409 |
+| `INVALID_PHOTO` | 400 |
 | `RATE_LIMITED` | 429 |
 | `NOT_FOUND` | 404 |
 | `PAYLOAD_TOO_LARGE` | 413 |
@@ -38,6 +39,8 @@ Branch on `code`, never on `message`. `issues` appears only with `VALIDATION_FAI
 Requests other than GET, HEAD and OPTIONS must send an `Origin` header equal to `WEB_ORIGIN`. Browsers do this automatically.
 
 ## Endpoints
+
+Photos are prepared in the browser, which saves finished ones in an `open` batch. Endpoints marked *old* belong to processing on the server. The app no longer uses them, and they will be removed with the image worker.
 
 | Endpoint | Purpose |
 |---|---|
@@ -58,13 +61,14 @@ Requests other than GET, HEAD and OPTIONS must send an `Origin` header equal to 
 | `POST /api/batches` | `{ requestKey }`, a UUID. Repeating it returns the same batch |
 | `GET /api/batches` | Batch history, newest first, 20 at a time. Pass `next` as `?before=` for older ones |
 | `GET /api/batches/:id` | The batch, its uploads and its photos. Poll it while an upload is `extracting`, a photo is `processing` or a final photo is `rendering` |
-| `POST /api/batches/:id/process` | `{ presetId }`. Closes the batch to uploads and queues its photos. Repeating it with the same size changes nothing |
-| `PUT /api/batches/:id/size` | `{ presetId }`. Crops all photos again. Replaces edits and removes final photos |
-| `POST /api/batches/:id/export` | `{ format, enlarge }`. Makes the final photos that do not exist yet in this format |
+| `POST /api/batches/:id/process` | *Old.* `{ presetId }`. Closes the batch to uploads and queues its photos. Repeating it with the same size changes nothing |
+| `PUT /api/batches/:id/size` | `{ presetId }`. Sets the photo size, which must happen before saving. Finished photos of another size are removed. *Old:* in a `submitted` batch, crops all photos again |
+| `PUT /api/batches/:id/photos/:fingerprint` | Save a finished photo. See below |
+| `POST /api/batches/:id/export` | *Old.* `{ format, enlarge }`. Makes the final photos that do not exist yet in this format |
 | `GET /api/batches/:id/download` | All final photos as one ZIP file |
 | `DELETE /api/batches/:id` | Delete the batch and all its files. See below |
-| `PUT /api/batches/:id/uploads/:key` | Upload one photo or ZIP. See below |
-| `DELETE /api/batches/:id/uploads/:key` | Cancel an unfinished upload. Finished uploads are returned unchanged |
+| `PUT /api/batches/:id/uploads/:key` | *Old.* Upload one photo or ZIP. See below |
+| `DELETE /api/batches/:id/uploads/:key` | *Old.* Cancel an unfinished upload. Finished uploads are returned unchanged |
 
 All `/api/batches` endpoints require a session. Another user's batch is reported as `NOT_FOUND`.
 
@@ -74,10 +78,27 @@ Sessions are HttpOnly cookies. Except for sign-out, `/api/auth` requests are lim
 
 | Status | Meaning |
 |---|---|
-| `open` | Accepts uploads |
-| `submitted` | Processed or being processed. Photos can be edited |
+| `open` | Accepts finished photos until it expires |
+| `submitted` | *Old.* Processed on the server |
 | `deleting` | Expired or deleted by the user. Nothing in it can be opened any more, but not all files are gone yet |
 | `deleted` | Storage has confirmed the deletion of every file. `deletedAt` says when |
+
+## Saving a finished photo
+
+`PUT /api/batches/:id/photos/:fingerprint` with the raw file as the body. The fingerprint is the SHA-256 of the **original**, in hex. The original itself is never sent. Returns the photo.
+
+| Header | Value |
+|---|---|
+| `Content-Type` | `application/octet-stream` |
+| `X-Content-SHA256` | SHA-256 of the finished file, in hex |
+| `X-Photo-Details` | URI-encoded JSON: `{ name, presetId, format, crc32, size, crop, flags }`. `crc32` is of the finished file, `size` of the original |
+
+- **Checks:** the file must really have the format and the exact pixel size of the batch's photo size, and the plan must allow it. Otherwise nothing is stored or charged.
+- **Counting:** a photo counts towards the month when it is first saved. Saving the same fingerprint again in the same batch replaces it and is free.
+- **Retries** are safe. `INVALID_PHOTO` means the file is wrong and a retry will not help. `BATCH_NOT_READY` means the size was changed elsewhere: load the batch and set the size again.
+- **Expired sessions** are not renewed here. On `UNAUTHENTICATED`, call `GET /api/account`, then retry.
+
+`DELETE /api/batches/:id/photos/:photoId/output` takes a finished photo out of the batch.
 
 ## Photo results
 
@@ -94,7 +115,9 @@ The flags are `no_face`, `multiple_faces`, `low_confidence`, `blurry`, `low_reso
 
 `low_resolution` follows the current crop. The other flags describe the original.
 
-## Editing photos
+## Editing photos on the server
+
+*Old,* except for `GET …/output`.
 
 These are below `/api/batches/:id/photos/:photoId`. Except for the files, they return the changed photo.
 
@@ -113,6 +136,8 @@ Any change to a crop, size or skipped photo removes the final photo, so `output`
 Photos with fewer pixels than the chosen size are exported only with `enlarge: true`.
 
 ## Uploading a file
+
+*Old.*
 
 The body is the raw file. `:key` is a UUID chosen by the client for that file.
 

@@ -33,7 +33,7 @@ Developers can skip to the [reference](#reference-for-developers).
 | Piece | What it does |
 |---|---|
 | Node.js | Runs the website and the part that answers it (the "API") |
-| Python | Runs the "image worker", which finds faces and crops photos |
+| Python | Only for some of the developers' tests. You can skip it to use the app |
 | PostgreSQL | The database: remembers accounts, plans and batches |
 | Supabase | An online service that handles sign-up, passwords and confirmation emails |
 
@@ -63,7 +63,9 @@ Skip the steps below for anything you already have.
 2. Open the downloaded file.
 3. Click **Next** on each screen without changing anything, then **Install**, then **Finish**. If Windows asks for permission, click **Yes**.
 
-### Python 3.13
+### Python 3.13 (optional)
+
+Only some of the developers' tests need this.
 
 1. Download [Python 3.13 for Windows](https://www.python.org/ftp/python/3.13.17/python-3.13.17-amd64.exe).
 2. Open the downloaded file and click **Install Now**.
@@ -86,7 +88,7 @@ PostgreSQL now starts by itself whenever the computer starts.
 
 Close the Command Prompt and open a new one, because an open window does not notice new programs. Repeat the two commands from the start of this part.
 
-**You should see** a `v24.` version and a `Python 3.13.` version.
+**You should see** a `v24.` version, and a `Python 3.13.` version if you installed Python.
 
 ## Part 2: Open a command window in the project folder
 
@@ -226,14 +228,7 @@ You do this only once. Type each command in your project window and wait until i
    ```
 
    **You should see** `added … packages`. Lines starting with `npm warn` are harmless.
-2. Prepare the image worker. This can also take several minutes.
-
-   ```
-   npm run worker:setup
-   ```
-
-   **You should see** `Successfully installed` near the end, and no line with `error`.
-3. Create the tables in the database. A lot of text scrolls past.
+2. Create the tables in the database. A lot of text scrolls past.
 
    ```
    npm run db:migrate
@@ -243,25 +238,16 @@ You do this only once. Type each command in your project window and wait until i
 
 ## Part 7: Start the application
 
-Batch ID has three parts that run at the same time, each in its own window. Open **three** project windows, as in Part 2.
+Batch ID has two parts that run at the same time, each in its own window. Open **two** project windows, as in Part 2.
 
 | Window | Type this | Ready when you see |
 |---|---|---|
 | 1. API | `npm run dev:api` | `Ready on http://127.0.0.1:3001` |
 | 2. Website | `npm run dev:web` | `Local: http://localhost:5173/` |
-| 3. Image worker | `npm run worker:run` | `worker started` |
 
-Start window 1 first and wait until it is ready before starting window 3.
+The first start of window 2 downloads the face models (about 6 MB).
 
-**Leave all three windows open while you use Batch ID.** They look as if nothing is happening, but they are working. Closing one stops that part. Window 1 may suggest installing something called `cf`. Ignore that.
-
-To check that everything is connected, open a fourth project window and type:
-
-```
-npm run worker:check
-```
-
-**You should see** `configuration, face models, database and storage are ready`. You can close this fourth window.
+**Leave both windows open while you use Batch ID.** They look as if nothing is happening, but they are working. Closing one stops that part. Window 1 may suggest installing something called `cf`. Ignore that.
 
 Now open your browser and go to **http://localhost:5173**.
 
@@ -281,12 +267,12 @@ Now open your browser and go to **http://localhost:5173**.
 
 New accounts have the Free plan: 5 photos per batch and 50 a month, deleted automatically after 1 day.
 
-1. On the Dashboard, click **Upload photos**.
+1. On the Dashboard, click **Add photos**.
 2. Click **Choose photos or ZIP files** and pick one or more photos of a person facing the camera. JPEG, PNG and WebP work.
-3. When the page says how many were accepted, choose a **Photo size** and click **Process photos**.
-4. Wait until "Processing…" disappears. Each photo then says **Ready**, or **Check:** with the reason.
-5. Click a photo to adjust it. Move the frame, change **Zoom** and **Tilt**, then click **Save** or **Save and check next**.
-6. Back in the batch, click the **Make … photos** button. When it finishes, click **Download JPEG** below a photo, or download all of them as a ZIP file.
+3. Choose a **Photo size** and click **Prepare … photos**. Keep the tab open until the loading screen is gone. Each photo then says **Ready**, or **Check:** with the reason.
+4. Click a photo to adjust it. Move the frame, change **Zoom** and **Tilt**, then click **Done** or **Done, check next**.
+5. Back in the batch, click **Save … photos**. Until then, your work exists only in this tab.
+6. Click **Download JPEG** below a photo, or download all of them as a ZIP file.
 7. To delete the batch, click **Delete now** and confirm.
 
 **You should see** "This batch was deleted" after a short wait. If all of this worked, your setup is complete.
@@ -303,17 +289,17 @@ npm run admin:set-plan -- you@example.com pro
 
 ## Part 9: Stop it, and start it another day
 
-**To stop:** in each of the three windows, press **Ctrl+C**. If it asks `Terminate batch job (Y/N)?`, type `Y` and press **Enter**. Then close the window.
+**To stop:** in each window, press **Ctrl+C**. If it asks `Terminate batch job (Y/N)?`, type `Y` and press **Enter**. Then close the window.
 
 **To start again:** repeat [Part 7](#part-7-start-the-application). You do not need to repeat the other parts.
 
-Photos are deleted automatically only while window 1 and window 3 are running. If they were stopped when a batch expired, its photos are deleted after you start them again.
+Photos are deleted automatically only while window 1 is running. If it was stopped when a batch expired, its photos are deleted after you start it again.
 
-**After you receive a newer version of the project:** stop everything, run the three commands of [Part 6](#part-6-prepare-the-project) again, then start. Your accounts and batches are kept.
+**After you receive a newer version of the project:** stop everything, run the commands of [Part 6](#part-6-prepare-the-project) again, then start. Your accounts and batches are kept.
 
 ## If something goes wrong
 
-Find the message you see. After changing `.env`, always stop and restart window 1 and window 3.
+Find the message you see. After changing `.env`, always stop and restart window 1.
 
 ### In a black window
 
@@ -330,7 +316,6 @@ Find the message you see. After changing `.env`, always stop and restart window 
 | `database "batchid_dev" does not exist` | Repeat step 6 of Part 3 |
 | `Create .env first` or `.env not found` | Do Part 5. If you did, the file may be called `.env.txt`. In a project window, type `ren .env.txt .env` |
 | `Invalid environment configuration` | The next line names the wrong setting. `SUPABASE_SECRET_KEY` must start with `sb_secret_`. `SUPABASE_URL` must end with `.co` |
-| `storage check failed` | Window 1 is not running. Start it, wait until it is ready and try again |
 | `Port 5173 is already in use`, `Found another Vite dev process` or `Address already in use` | That part is already running in another window. Use that one, or stop it first |
 
 ### In the browser
@@ -344,7 +329,9 @@ Find the message you see. After changing `.env`, always stop and restart window 
 | "Open this link in the browser where you requested it." | Your email address is usually confirmed already. Click **Try signing in** |
 | "This link has expired or was already used." | Try signing in. If that does not work, sign up again to get a new email |
 | Signing in seems to work, but you are asked to sign in again | Check the signing keys in Part 4: the current key must be ECC (P-256) |
-| Photos stay at "Processing…", or a ZIP file stays at "Opening ZIP file…" | Window 3 is not running. Start it, and the work continues |
+| "This browser is too old to prepare photos." | Update the browser. Safari must be 16.4 or later |
+| "The face finder could not be started." | Check your internet connection and try again |
+| "This photo is not in the batch" after a reload | It was not saved. Add it again |
 
 **Still stuck?** Copy the last 20 lines of the window that shows the problem and send them to a developer. First check that they contain no password and no key.
 
@@ -380,7 +367,7 @@ Find the message you see. After changing `.env`, always stop and restart window 
 | `npm run db:rollback` | Undo the last migration. This deletes its tables and their data |
 | `npm run admin:set-plan -- <email> <plan>` | Assign a plan to a user who has signed in at least once |
 | `npm run worker:setup` | Create the Python environment and download the face models (5 MB), checking their checksums |
-| `npm run worker:run` | Image worker: extracts ZIP files, analyses photos and cleans up |
+| `npm run worker:run` | Image worker. The app no longer uses it |
 | `npm run worker:check` | Check the image worker's configuration, face models, database and storage connections |
 | `npm run worker:test` | Image worker tests |
 | `npm run worker:test:integration` | Image worker tests against `TEST_DATABASE_URL` |

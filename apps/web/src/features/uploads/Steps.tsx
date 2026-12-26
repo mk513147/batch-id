@@ -1,17 +1,11 @@
-import type { Batch } from '@batch-id/contracts';
 import { Icon } from '../../components/Icon.tsx';
 
-const STEPS = ['Upload', 'Check', 'Download'];
+const STEPS = ['Add', 'Check', 'Download'] as const;
+export type Step = (typeof STEPS)[number];
 
-function currentStep(batch: Batch): number {
-  if (batch.status === 'open') return 0;
-  const waiting = batch.photos.some((photo) => photo.status === 'processing' || photo.status === 'needs_review');
-  return waiting ? 1 : 2;
-}
-
-/** Where a batch is on its way from upload to download. */
-export function Steps({ batch }: { batch: Batch }) {
-  const current = currentStep(batch);
+/** Where a batch is on its way from the originals to the download. */
+export function Steps({ step: currentStep }: { step: Step }) {
+  const current = STEPS.indexOf(currentStep);
   return (
     <ol aria-label="Progress of this batch" className="grid max-w-xl grid-cols-3 gap-2">
       {STEPS.map((step, index) => (

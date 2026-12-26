@@ -1,46 +1,37 @@
-import {
-  fitCrop,
-  hasEnoughPixels,
-  largestCropHeight,
-  normalAngle,
-  type Batch,
-  type Crop,
-  type CropEdit,
-  type Photo,
-  type Preset,
-  type Size,
-} from '@batch-id/contracts';
-import { useMutation, useQuery } from '@tanstack/react-query';
-import { useCallback, useState } from 'react';
+import { fitCrop, hasEnoughPixels, largestCropHeight, normalAngle, type Crop, type CropEdit, type Preset, type Size } from '@batch-id/contracts';
+import { useMutation } from '@tanstack/react-query';
+import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { Button } from '../../components/Button.tsx';
 import { ErrorNotice } from '../../components/ErrorNotice.tsx';
 import { Icon, type IconName } from '../../components/Icon.tsx';
-import { Loading } from '../../components/Loading.tsx';
 import { Toggle } from '../../components/Toggle.tsx';
 import { confirm } from '../../lib/confirm.ts';
-import { useLeaveGuard } from '../../lib/use-leave-guard.ts';
-import { batchQuery } from '../uploads/upload-api.ts';
-import { useSetBatch } from '../uploads/use-set-batch.ts';
+import { DownloadLink } from '../batches/DownloadLink.tsx';
+import { FileList } from '../uploads/FileList.tsx';
+import { FilePicker } from '../uploads/FilePicker.tsx';
+import { REJECTION_TEXT } from '../uploads/rejections.ts';
+import { isSameCrop, type PhotoView, type Prepared } from '../workspace/photo-view.ts';
+import { useWorkspace } from '../workspace/use-workspace.ts';
 import { CropStage, zoomCrop } from './CropStage.tsx';
 import { Filmstrip } from './Filmstrip.tsx';
-import { alignPhoto, applyToAll, photoFile, resetCrop, saveCrop, skipPhoto, withPhoto } from './photo-api.ts';
+import { finishedFile } from './photo-api.ts';
 import { TOO_FEW_PIXELS, warnings } from './photo-status.ts';
+import { PhotoPicture } from './PhotoPicture.tsx';
 import { millimetres } from './SizePreview.tsx';
 
 export function EditorPage() {
-  const { batchId = '', photoId = '' } = useParams();
-  const { data: batch, error } = useQuery(batchQuery(batchId));
-  if (!batch) return error ? <ErrorNotice error={error} /> : <Loading>Loading…</Loading>;
-  const index = batch.photos.findIndex((photo) => photo.id === photoId);
-  const photo = batch.photos[index];
-  if (!photo) return <p>This photo does not exist.</p>;
+  // The fingerprint of the original, so the address stays the same when the photo is saved.
+  const { photoId: fingerprint = '' } = useParams();
+  const { batch, photos } = useWorkspace();
+  const index = photos.findIndex((photo) => photo.fingerprint === fingerprint);
+  const photo = photos[index];
 
   const neighbour = (offset: number, label: string) => {
-    const other = batch.photos[index + offset];
+    const other = photos[index + offset];
     return (
       other && (
-        <Link className="text-link inline-flex min-h-11 items-center" to={`/batches/${batchId}/photos/${other.id}`}>
+        <Link className="text-link inline-flex min-h-11 items-center" to={`/batches/${batch.id}/photos/${other.fingerprint}`}>
           {label}
         </Link>
       )
@@ -50,76 +41,113 @@ export function EditorPage() {
     <div className="space-y-5">
       <nav aria-label="Photos" className="space-y-2">
         <div className="flex flex-wrap items-center gap-x-6">
-          <Link className="group inline-flex min-h-11 items-center gap-2 font-semibold hover:text-cobalt" to={`/batches/${batchId}`}>
+          <Link className="group inline-flex min-h-11 items-center gap-2 font-semibold hover:text-cobalt" to={`/batches/${batch.id}`}>
             <Icon name="back" className="size-5 transition-transform duration-200 ease-snap group-hover:-translate-x-1" />
             All photos
           </Link>
-          <span className="ml-auto text-graphite tabular-nums">
-            {index + 1} of {batch.photos.length}
-          </span>
-          {neighbour(-1, 'Previous')}
-          {neighbour(1, 'Next')}
+          {photo && (
+            <>
+              <span className="ml-auto text-graphite tabular-nums">
+                {index + 1} of {photos.length}
+              </span>
+              {neighbour(-1, 'Previous')}
+              {neighbour(1, 'Next')}
+            </>
+          )}
         </div>
-        <Filmstrip batch={batch} currentId={photo.id} />
+        <Filmstrip current={fingerprint} />
       </nav>
-      <h1 className="text-3xl leading-tight font-bold tracking-tight break-all">{photo.name}</h1>
-      {error && <ErrorNotice error={error} />}
-      <EditorBody batch={batch} photo={photo} />
+      {photo ? (
+        <>
+          <h1 className="text-3xl leading-tight font-bold tracking-tight break-all">{photo.name}</h1>
+          <EditorBody key={fingerprint} photo={photo} />
+        </>
+      ) : (
+        <p>This photo is not in the batch. If you reloaded the page before saving, add it again.</p>
+      )}
     </div>
   );
 }
 
-function EditorBody({ batch, photo }: { batch: Batch; photo: Photo }) {
-  if (photo.status === 'processing') return <Loading className="py-10 text-lg">Looking for the face…</Loading>;
-  if (!photo.crop || !photo.size || !batch.preset) return <p>This file could not be processed.</p>;
-  if (photo.status === 'skipped') return <SkippedPhoto batchId={batch.id} photo={photo} />;
-  return <Editor key={`${photo.id} ${batch.preset.id}`} batch={batch} photo={photo} size={photo.size} saved={photo.crop} preset={batch.preset} />;
+function EditorBody({ photo }: { photo: PhotoView }) {
+  const { workspace, preset } = useWorkspace();
+  if (photo.failure) return <p>{REJECTION_TEXT[photo.failure]}.</p>;
+  if (!photo.prepared || !preset) return <ClosedPhoto photo={photo} />;
+  if (photo.status === 'skipped') {
+    return (
+      <div className="space-y-4">
+        <p>This photo is left out of the finished photos.</p>
+        <Button onClick={() => workspace.bringBack(photo.fingerprint)}>Bring it back</Button>
+      </div>
+    );
+  }
+  return <Editor key={preset.id} photo={photo} prepared={photo.prepared} preset={preset} />;
 }
 
-/** Puts a changed photo into the loaded batch. */
-function useSavePhoto(batchId: string) {
-  const setBatch = useSetBatch(batchId);
-  return useCallback((photo: Photo) => setBatch((batch) => withPhoto(batch, photo)), [setBatch]);
-}
-
-function SkippedPhoto({ batchId, photo }: { batchId: string; photo: Photo }) {
-  const savePhoto = useSavePhoto(batchId);
-  const restore = useMutation({ mutationFn: () => skipPhoto(batchId, photo.id, false), onSuccess: savePhoto });
+/** A photo whose original is not open in this tab, for example after a reload. */
+function ClosedPhoto({ photo }: { photo: PhotoView }) {
+  const { batch, workspace, state, preset } = useWorkspace();
+  const leaveOut = useMutation({ mutationFn: () => workspace.skip(photo.fingerprint) });
+  const addFiles = async (files: File[]) => {
+    await workspace.add(files);
+    if (preset) await workspace.prepare(preset);
+  };
   return (
-    <div className="space-y-4">
-      <p>This photo is left out of the final photos.</p>
-      <Button disabled={restore.isPending} onClick={() => restore.mutate()}>
-        Bring it back
-      </Button>
-      {restore.error && <ErrorNotice error={restore.error} />}
+    <div className="grid gap-x-8 gap-y-6 lg:grid-cols-12">
+      {preset && photo.finished && (
+        <div className="grid place-items-center rounded-panel bg-mist p-6 lg:col-span-7">
+          <div className="relative h-[min(48vh,30rem)] max-w-full" style={{ aspectRatio: preset.width / preset.height }}>
+            <PhotoPicture batchId={batch.id} photo={photo} alt={photo.name} />
+          </div>
+        </div>
+      )}
+      <div className="space-y-5 lg:col-span-5">
+        {photo.finished && (
+          <DownloadLink href={finishedFile(batch.id, photo.finished.photoId)} className="text-link inline-flex min-h-11 items-center">
+            Download this photo
+          </DownloadLink>
+        )}
+        {batch.status === 'open' && (
+          <>
+            <p className="text-pretty">
+              Only the finished photo is stored. To change it, choose <strong className="break-all">{photo.name}</strong> on your computer
+              again. Your crop comes back with it, and saving it again does not count as another photo.
+            </p>
+            <FilePicker compact onFiles={(files) => void addFiles(files)} />
+            <FileList files={state.files} canRemove={false} onRemove={(key) => workspace.removeFile(key)} />
+            {photo.finished && (
+              <Button look="quiet" disabled={leaveOut.isPending} onClick={() => leaveOut.mutate()}>
+                <Icon name="hide" />
+                Leave this photo out
+              </Button>
+            )}
+            {leaveOut.error && <ErrorNotice error={leaveOut.error} />}
+          </>
+        )}
+      </div>
     </div>
   );
 }
 
 /** The next photo that still needs a look, after this one and then from the start. */
-function nextToCheck(batch: Batch, current: Photo): Photo | undefined {
-  const index = batch.photos.findIndex((photo) => photo.id === current.id);
-  const others = [...batch.photos.slice(index + 1), ...batch.photos.slice(0, index)];
+function nextToCheck(photos: PhotoView[], current: PhotoView): PhotoView | undefined {
+  const index = photos.findIndex((photo) => photo.fingerprint === current.fingerprint);
+  const others = [...photos.slice(index + 1), ...photos.slice(0, Math.max(index, 0))];
   return others.find((photo) => photo.status === 'needs_review');
 }
-
-const isSame = (a: Crop, b: Crop) =>
-  (['centreX', 'centreY', 'height', 'angle'] as const).every((key) => Math.abs(a[key] - b[key]) < 0.02);
 
 const nearestQuarter = (angle: number) => Math.round(angle / 90) * 90;
 
 interface EditorProps {
-  batch: Batch;
-  photo: Photo;
-  size: Size;
-  saved: Crop;
+  photo: PhotoView;
+  prepared: Prepared;
   preset: Preset;
 }
 
-function Editor({ batch, photo, size, saved, preset }: EditorProps) {
+function Editor({ photo, prepared, preset }: EditorProps) {
   const navigate = useNavigate();
-  const setBatch = useSetBatch(batch.id);
-  const savePhoto = useSavePhoto(batch.id);
+  const { batch, workspace, photos } = useWorkspace();
+  const { size, crop: saved } = prepared;
   const aspect = preset.width / preset.height;
   // What the user asked for. Turning a photo can force a smaller crop; keeping the request lets it grow back.
   const [wanted, setWanted] = useState<CropEdit>(saved);
@@ -127,7 +155,12 @@ function Editor({ batch, photo, size, saved, preset }: EditorProps) {
   const [quarter, setQuarter] = useState(() => nearestQuarter(saved.angle));
   const [showGuide, setShowGuide] = useState(true);
   const crop = fitCrop(size, aspect, wanted);
-  const changed = !isSame(crop, saved);
+  const changed = !isSameCrop(crop, saved);
+  // Lets the pages around this one ask before the changes are lost.
+  useEffect(() => {
+    workspace.setDraft(changed);
+    return () => workspace.setDraft(false);
+  }, [workspace, changed]);
 
   const action = useMutation({ mutationFn: (work: () => Promise<void>) => work() });
   const startFrom = (start: Crop) => {
@@ -137,7 +170,7 @@ function Editor({ batch, photo, size, saved, preset }: EditorProps) {
   const busy = action.isPending;
   const edit = useCallback(
     (change: (current: Crop) => CropEdit) => {
-      // The reply to a save replaces the crop, so changes made meanwhile would be lost.
+      // The face found replaces the crop, so changes made meanwhile would be lost.
       if (!busy) setWanted((current) => change(fitCrop(size, aspect, current)));
     },
     [size, aspect, busy],
@@ -153,26 +186,11 @@ function Editor({ batch, photo, size, saved, preset }: EditorProps) {
   };
 
   const run = (work: () => Promise<void>) => action.mutate(work);
-  /** Shows the photo as the server now has it, in place of what was being edited. */
-  const accept = async (updated: Photo) => {
-    await savePhoto(updated);
-    if (updated.crop) startFrom(updated.crop);
+  const next = nextToCheck(photos, photo);
+  const saveAndContinue = () => {
+    workspace.setCrop(photo.fingerprint, crop);
+    void navigate(next ? `/batches/${batch.id}/photos/${next.fingerprint}` : `/batches/${batch.id}`);
   };
-  const save = async () => accept(await saveCrop(batch.id, photo.id, crop));
-
-  useLeaveGuard(changed && !busy, {
-    title: 'Leave without saving?',
-    text: 'Your changes to this photo will be lost.',
-    yes: 'Leave without saving',
-    no: 'Keep editing',
-  });
-
-  const saveAndContinue = () =>
-    run(async () => {
-      await save();
-      const next = nextToCheck(batch, photo);
-      await navigate(next ? `/batches/${batch.id}/photos/${next.id}` : `/batches/${batch.id}`);
-    });
   const copyToOthers = async () => {
     const sure = await confirm({
       title: 'Apply this crop to all photos?',
@@ -180,10 +198,8 @@ function Editor({ batch, photo, size, saved, preset }: EditorProps) {
       yes: 'Replace their crops',
     });
     if (!sure) return;
-    run(async () => {
-      if (changed) await save();
-      await setBatch(await applyToAll(batch.id, photo.id));
-    });
+    if (changed) workspace.setCrop(photo.fingerprint, crop);
+    workspace.applyToAll(photo.fingerprint);
   };
 
   // Zoom runs from the whole photo to the closest view, in equal steps to the eye.
@@ -198,7 +214,7 @@ function Editor({ batch, photo, size, saved, preset }: EditorProps) {
     <div className="grid gap-x-8 gap-y-5 lg:grid-cols-12 lg:grid-rows-[auto_1fr]">
       <div className="min-w-0 lg:col-span-8">
         <CropStage
-          src={photoFile(batch.id, photo.id, 'preview')}
+          src={prepared.preview}
           name={photo.name}
           size={size}
           crop={crop}
@@ -255,7 +271,7 @@ function Editor({ batch, photo, size, saved, preset }: EditorProps) {
           Show face guide
         </Toggle>
         <Button className="w-full" disabled={busy} onClick={saveAndContinue}>
-          {nextToCheck(batch, photo) ? 'Save and check next' : 'Save'}
+          {next ? 'Done, check next' : 'Done'}
         </Button>
         {action.error && <ErrorNotice error={action.error} />}
         <div className="border-t border-line">
@@ -263,8 +279,7 @@ function Editor({ batch, photo, size, saved, preset }: EditorProps) {
             icon="reset"
             disabled={busy || (!changed && !photo.edited)}
             onClick={() => {
-              startFrom(saved);
-              if (photo.edited) run(async () => accept(await resetCrop(batch.id, photo.id)));
+              startFrom(workspace.resetCrop(photo.fingerprint) ?? saved);
             }}
           >
             Reset to automatic crop
@@ -272,12 +287,12 @@ function Editor({ batch, photo, size, saved, preset }: EditorProps) {
           <ActionRow
             icon="face"
             disabled={busy}
-            onClick={() => run(async () => savePhoto(await alignPhoto(batch.id, photo.id, crop)))}
+            onClick={() => run(async () => startFrom((await workspace.findFaceIn(photo.fingerprint, crop)) ?? crop))}
           >
             Find the face in this frame
           </ActionRow>
-          {batch.photos.length > 1 && (
-            <ActionRow icon="copy" disabled={busy || !photo.hasFace} onClick={() => void copyToOthers()}>
+          {photos.length > 1 && (
+            <ActionRow icon="copy" disabled={busy || !prepared.face} onClick={() => void copyToOthers()}>
               Apply to all photos
             </ActionRow>
           )}
@@ -286,7 +301,7 @@ function Editor({ batch, photo, size, saved, preset }: EditorProps) {
             disabled={busy}
             onClick={() => {
               setWanted(saved);
-              run(async () => savePhoto(await skipPhoto(batch.id, photo.id, true)));
+              run(() => workspace.skip(photo.fingerprint));
             }}
           >
             Leave this photo out

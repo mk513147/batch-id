@@ -8,11 +8,11 @@ afterEach(() => {
 });
 
 describe('dashboard', () => {
-  it('shows the plan and quota, counting uploads in progress as unavailable', async () => {
+  it('shows the plan and quota, counting photos being saved as unavailable', async () => {
     stubApi({ 'GET /api/account': { data: account } });
     renderAt('/dashboard');
     expect(await screen.findByText('35 left')).toBeTruthy();
-    expect(screen.getByText('12 of 50 used, 3 uploading')).toBeTruthy();
+    expect(screen.getByText('12 of 50 used, 3 being saved')).toBeTruthy();
     expect(screen.getByText(/Resets on .*2027/)).toBeTruthy();
     expect(screen.getByText('user@example.com')).toBeTruthy();
   });

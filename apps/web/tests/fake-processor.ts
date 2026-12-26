@@ -1,0 +1,47 @@
+import { fitCrop, type PhotoFlag } from '@batch-id/contracts';
+import { vi } from 'vitest';
+import type { CropRules } from '../src/processing/analysis.ts';
+import type { PhotoProcessor } from '../src/processing/photo-processor.ts';
+import type { Analysed } from '../src/processing/process.ts';
+
+export const FACE = {
+  leftEye: [900, 1400], rightEye: [1100, 1400], chin: [1000, 1700], box: [800, 1200, 1200, 1750], roll: 0, yaw: 0, pitch: 0, confidence: 0.9,
+} satisfies Analysed['face'];
+
+/** What the stand-in finds in every photo: a face in the middle of 2000 × 3000 pixels. */
+export const analysed = (rules: CropRules, overrides: Partial<Analysed> = {}): Analysed => ({
+  width: 2000,
+  height: 3000,
+  crop: fitCrop({ width: 2000, height: 3000 }, rules.width / rules.height, { centreX: 1000, centreY: 1500, height: 1000, angle: 0 }),
+  flags: [] as PhotoFlag[],
+  faceCount: 1,
+  face: FACE,
+  preview: new Blob(['preview']),
+  ...overrides,
+});
+
+/** Stands in for the face models and the canvas, which jsdom does not have. Set up by resetProcessing. */
+export const processing = {
+  load: vi.fn<PhotoProcessor['load']>(),
+  analyse: vi.fn<PhotoProcessor['analyse']>(),
+  render: vi.fn<PhotoProcessor['render']>(),
+  stop: vi.fn(),
+};
+
+export function resetProcessing() {
+  for (const mock of Object.values(processing)) mock.mockReset();
+  processing.load.mockImplementation(async () => undefined);
+  processing.analyse.mockImplementation(async (_file, rules) => analysed(rules));
+  processing.render.mockImplementation(async (_file, _crop, { format }) => new Blob([`finished ${format}`]));
+}
+
+/** For vi.mock, in place of the module with the real processor. */
+export const fakeModule = {
+  canProcessPhotos: vi.fn(() => true),
+  PhotoProcessor: class {
+    load = processing.load;
+    analyse = processing.analyse;
+    render = processing.render;
+    stop = processing.stop;
+  },
+};

@@ -1,55 +1,15 @@
 // @vitest-environment node
-import { crc32 as referenceCrc32, deflateRawSync } from 'node:zlib';
+import { crc32 as referenceCrc32 } from 'node:zlib';
 import { randomBytes } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { crc32 } from '../src/processing/crc32.ts';
+import { makeZip, type ZipEntry } from './make-zip.ts';
 import { openArchive, type ArchiveLimits } from '../src/processing/zip.ts';
 
 const MB = 1_000_000;
 const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0]);
 /** Starts like a JPEG and is otherwise unique. */
 const jpeg = (size = 100) => Buffer.concat([JPEG, randomBytes(size - 4)]);
-
-interface File {
-  name: string;
-  content?: Buffer;
-  stored?: boolean;
-  /** Written in place of the true values. */
-  fake?: { size?: number; method?: number; flags?: number; crc?: number };
-}
-
-function makeZip(files: File[], comment = ''): Buffer {
-  const parts: Buffer[] = [];
-  const list: Buffer[] = [];
-  let offset = 0;
-  for (const { name, content = Buffer.alloc(0), stored = false, fake = {} } of files) {
-    const packed = stored ? content : deflateRawSync(content);
-    const path = Buffer.from(name);
-    // The fields that a file's own header and its entry in the list have in common.
-    const common = Buffer.alloc(26);
-    common.writeUInt16LE(20, 0);
-    common.writeUInt16LE(fake.flags ?? 0, 2);
-    common.writeUInt16LE(fake.method ?? (stored ? 0 : 8), 4);
-    common.writeUInt32LE(fake.crc ?? referenceCrc32(content), 10);
-    common.writeUInt32LE(packed.length, 14);
-    common.writeUInt32LE(fake.size ?? content.length, 18);
-    common.writeUInt16LE(path.length, 22);
-    const position = Buffer.alloc(14);
-    position.writeUInt32LE(offset, 10);
-    parts.push(Buffer.from('PK\x03\x04'), common, path, packed);
-    list.push(Buffer.from('PK\x01\x02\x14\x00', 'latin1'), common, position, path);
-    offset += 30 + path.length + packed.length;
-  }
-  const directory = Buffer.concat(list);
-  const end = Buffer.alloc(22);
-  end.write('PK\x05\x06', 'latin1');
-  end.writeUInt16LE(files.length, 8);
-  end.writeUInt16LE(files.length, 10);
-  end.writeUInt32LE(directory.length, 12);
-  end.writeUInt32LE(offset, 16);
-  end.writeUInt16LE(comment.length, 20);
-  return Buffer.concat([...parts, directory, end, Buffer.from(comment)]);
-}
 
 const open = (content: Buffer, limits: Partial<ArchiveLimits> = {}) =>
   openArchive(new Blob([new Uint8Array(content)]), { maxFileBytes: MB, maxTotalBytes: 10 * MB, ...limits });
@@ -130,7 +90,7 @@ describe('ZIP files', () => {
   it('refuses encrypted, oversized and damaged photos one by one', async () => {
     const content = jpeg(2000);
     const good = { name: 'good.jpg', content: jpeg() };
-    const files: File[] = [
+    const files: ZipEntry[] = [
       { name: 'secret.jpg', content, fake: { flags: 1 } },
       { name: 'exotic.jpg', content, fake: { method: 14 } },
       { name: 'big.jpg', content },

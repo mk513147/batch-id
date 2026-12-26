@@ -1,0 +1,459 @@
+import {
+  applyCrop,
+  cropEditSchema,
+  type Account,
+  type Batch,
+  type Crop,
+  type Photo,
+  type Preset,
+} from '@batch-id/contracts';
+import { ApiClientError, errorMessage, type ClientErrorCode } from '../../lib/api-client.ts';
+import { crc32 } from '../../processing/crc32.ts';
+import { PhotoError } from '../../processing/photo-file.ts';
+import type { PhotoProcessor } from '../../processing/photo-processor.ts';
+import { FileError, openFile, sha256, type FileProblem, type OpenedFile, type OpenedPhoto } from './open-file.ts';
+import { planSave, viewPhotos, type LocalPhoto, type LocalWork, type PhotoFailure, type SaveChoices } from './photo-view.ts';
+import type { FinishedFile } from './save-api.ts';
+
+/** The processor limits how many photos are decoded at once. This keeps it supplied while others are sent. */
+const MAX_PARALLEL = 4;
+/** Waits before each automatic retry. After the last one, the user decides. */
+const RETRY_DELAYS_MS = [2_000, 10_000];
+const TRANSIENT = new Set<ClientErrorCode>(['NETWORK', 'SERVICE_UNAVAILABLE', 'RATE_LIMITED', 'UNAUTHENTICATED', 'INTERNAL_ERROR']);
+/** Something is wrong with one photo. Any other error would repeat for all of them. */
+const ONE_PHOTO = new Set<ClientErrorCode>(['INVALID_PHOTO', 'VALIDATION_FAILED']);
+
+/** What became of a file the user chose. */
+export interface ChosenFile {
+  key: string;
+  name: string;
+  status: 'checking' | 'added' | 'refused';
+  kind?: OpenedFile['kind'];
+  /** Fingerprints of the photos added from it. */
+  added: string[];
+  reason?: FileProblem;
+  /** Files inside a ZIP that were left out. */
+  rejected: OpenedFile['rejected'];
+}
+
+/** Work that covers the whole page until it ends. */
+export interface Task {
+  phase: 'preparing' | 'saving';
+  done: number;
+  total: number;
+  startedAt: number;
+}
+
+export interface WorkspaceState extends LocalWork {
+  files: readonly ChosenFile[];
+  task: Task | null;
+  /** Why the last task stopped early. */
+  problem: string | null;
+}
+
+export interface WorkspaceDependencies {
+  processor: Pick<PhotoProcessor, 'load' | 'analyse' | 'render' | 'stop'>;
+  /** The batch and account as last loaded. */
+  getBatch: () => Batch;
+  getAccount: () => Account;
+  updateBatch: (change: (batch: Batch) => Batch) => Promise<void>;
+  setSize: (presetId: string) => Promise<Batch>;
+  send: (fingerprint: string, photo: FinishedFile, signal: AbortSignal) => Promise<Photo>;
+  removeFinished: (photoId: string) => Promise<Photo>;
+  /** Loads the account again, which also renews the session. */
+  refreshAccount: () => Promise<unknown>;
+  /** Loads the batch again, because it may have changed in another tab. */
+  refreshBatch: () => Promise<unknown>;
+}
+
+const EMPTY: WorkspaceState = { photos: [], order: [], preset: null, files: [], task: null, problem: null };
+
+function pause(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(resolve, ms);
+    signal.addEventListener('abort', () => {
+      clearTimeout(timer);
+      resolve();
+    });
+  });
+}
+
+const withPhoto = (batch: Batch, photo: Photo): Batch => {
+  const known = batch.photos.some((existing) => existing.id === photo.id);
+  return { ...batch, photos: known ? batch.photos.map((existing) => (existing.id === photo.id ? photo : existing)) : [...batch.photos, photo] };
+};
+
+/**
+ * The photos of one batch that are being worked on. Originals and crops exist only here, in the memory of
+ * this tab, until finished photos are saved. A small store, so React can subscribe to it.
+ */
+export class Workspace {
+  private state = EMPTY;
+  private readonly listeners = new Set<() => void>();
+  private readonly deps: WorkspaceDependencies;
+  /** Ends when the workspace is cleared. */
+  private life = new AbortController();
+  private running: AbortController | null = null;
+  private adding = Promise.resolve();
+  private draft = false;
+
+  constructor(deps: WorkspaceDependencies) {
+    this.deps = deps;
+  }
+
+  readonly subscribe = (listener: () => void) => {
+    this.listeners.add(listener);
+    return () => void this.listeners.delete(listener);
+  };
+  readonly getState = () => this.state;
+
+  /** Whether the editor shows changes that are not part of the photo yet. */
+  hasDraft = () => this.draft;
+  setDraft(draft: boolean) {
+    this.draft = draft;
+  }
+
+  /** Forgets everything and stops all work. The workspace can be used again. */
+  clear() {
+    this.life.abort();
+    this.life = new AbortController();
+    this.running?.abort();
+    this.running = null;
+    this.adding = Promise.resolve();
+    this.draft = false;
+    this.deps.processor.stop();
+    for (const photo of this.state.photos) release(photo);
+    this.update(EMPTY);
+  }
+
+  /** Stops the current task. What is done stays done. */
+  cancel() {
+    this.running?.abort();
+  }
+
+  /** Checks chosen files one after the other and adds their photos. */
+  add(files: File[]): Promise<void> {
+    const { signal } = this.life;
+    const chosen = files.map((file) => ({ file, key: crypto.randomUUID() }));
+    this.update({
+      files: [
+        ...this.state.files,
+        ...chosen.map(({ file, key }): ChosenFile => ({ key, name: file.name, status: 'checking', added: [], rejected: [] })),
+      ],
+    });
+    this.adding = this.adding.then(async () => {
+      for (const { file, key } of chosen) {
+        // Dismissed while it was waiting.
+        if (!this.state.files.some((existing) => existing.key === key)) continue;
+        const result = await this.open(file);
+        if (signal.aborted) return;
+        if (!this.state.files.some((existing) => existing.key === key)) continue;
+        this.accept(key, result);
+      }
+    });
+    return this.adding;
+  }
+
+  private async open(file: File): Promise<OpenedFile | FileProblem> {
+    try {
+      return await openFile(file, this.deps.getAccount().plan);
+    } catch (error) {
+      if (error instanceof FileError) return error.reason;
+      throw error;
+    }
+  }
+
+  private accept(key: string, opened: OpenedFile | FileProblem) {
+    const refuse = (reason: FileProblem, rejected: OpenedFile['rejected'] = []) =>
+      this.patchFile(key, { status: 'refused', reason, rejected });
+    if (typeof opened === 'string') return refuse(opened);
+
+    const batch = this.deps.getBatch();
+    const stored = new Set(batch.photos.map((photo) => photo.fingerprint));
+    const usable = new Map(this.state.photos.filter((photo) => !photo.failure).map((photo) => [photo.fingerprint, photo]));
+    const added = new Map<string, OpenedPhoto>();
+    const rejected = [...opened.rejected];
+    for (const photo of opened.photos) {
+      if (usable.has(photo.fingerprint) || added.has(photo.fingerprint)) rejected.push({ name: photo.name, reason: 'duplicate' });
+      else added.set(photo.fingerprint, photo);
+    }
+    if (opened.kind === 'photo' && added.size === 0) return refuse('duplicate');
+    if (added.size === 0) return refuse('no_photos', rejected);
+
+    // Photos the server knows have been counted already. Saving them again is free.
+    const isNew = (fingerprint: string) => !stored.has(fingerprint);
+    const surplus = [...added.keys()].filter(isNew).length;
+    const waiting = [...usable.values()].filter((photo) => !photo.skipped && isNew(photo.fingerprint)).length;
+    const { plan, usage } = this.deps.getAccount();
+    if (surplus > 0) {
+      if (surplus > plan.maxImagesPerBatch - stored.size - waiting) return refuse('batch_limit');
+      if (surplus > plan.maxImagesPerPeriod - usage.used - usage.reserved - waiting) return refuse('period_limit');
+    }
+
+    const fresh = [...added.values()].map(
+      (photo): LocalPhoto => ({ ...photo, prepared: null, failure: null, reviewed: false, skipped: false, saveFailed: false }),
+    );
+    this.update({
+      photos: [...this.state.photos.filter((photo) => !added.has(photo.fingerprint)), ...fresh],
+      order: [...new Set([...this.state.order, ...stored, ...added.keys()])],
+    });
+    this.patchFile(key, { status: 'added', kind: opened.kind, added: [...added.keys()], rejected });
+  }
+
+  /** Takes a file off the list, with its photos if nothing has been done with them yet. */
+  removeFile(key: string) {
+    const file = this.state.files.find((existing) => existing.key === key);
+    const unwanted = new Set(file?.added);
+    this.update({
+      files: this.state.files.filter((existing) => existing.key !== key),
+      photos: this.state.photos.filter((photo) => !unwanted.has(photo.fingerprint) || photo.prepared || photo.failure),
+    });
+  }
+
+  /** Finds the faces and proposes crops for all photos that have none in this size. */
+  async prepare(preset: Preset): Promise<void> {
+    if (this.running) return;
+    if (this.preset()?.id !== preset.id) {
+      for (const photo of this.state.photos) release(photo);
+      const forgotten = { prepared: null, failure: null, reviewed: false, saveFailed: false };
+      this.update({ photos: this.state.photos.map((photo) => ({ ...photo, ...forgotten })) });
+    }
+    this.update({ preset });
+    const isWaiting = (photo: LocalPhoto) => !photo.prepared && !photo.failure;
+    const waiting = this.state.photos.filter(isWaiting);
+    await this.run('preparing', waiting, (signal) => this.deps.processor.load(signal), async (photo, signal) => {
+      try {
+        const file = await photo.read();
+        const { crop: autoCrop, preview, flags, face, ...size } = await this.analyse(file, preset, signal);
+        const saved = this.savedCrop(photo.fingerprint, preset);
+        if (signal.aborted) return;
+        this.patchPhoto(photo.fingerprint, {
+          prepared: {
+            size: { width: size.width, height: size.height },
+            autoCrop,
+            crop: saved ?? autoCrop,
+            flags: flags.filter((flag) => flag !== 'low_resolution'),
+            face,
+            preview: URL.createObjectURL(preview),
+          },
+          reviewed: saved !== null,
+        });
+      } catch (error) {
+        if (signal.aborted) return;
+        this.patchPhoto(photo.fingerprint, { failure: failureOf(error) });
+      }
+    });
+  }
+
+  /** The size of the photos shown, which the server may not know yet. */
+  private preset = () => this.state.preset ?? this.deps.getBatch().preset;
+
+  /** What the user had chosen when this photo was saved earlier. */
+  private savedCrop(fingerprint: string, preset: Preset): Crop | null {
+    const batch = this.deps.getBatch();
+    const photo = batch.photos.find((existing) => existing.fingerprint === fingerprint);
+    return photo && photo.output && batch.preset?.id === preset.id ? photo.crop : null;
+  }
+
+  private async analyse(file: Blob, preset: Preset, signal: AbortSignal) {
+    try {
+      return await this.deps.processor.analyse(file, preset, { signal });
+    } catch (error) {
+      // Not the photo's fault, such as too little memory for a moment.
+      if (error instanceof PhotoError && error.reason === 'failed') return this.deps.processor.analyse(file, preset, { signal });
+      throw error;
+    }
+  }
+
+  /** Makes the finished photos and sends them, a few at a time. */
+  async save(choices: SaveChoices): Promise<void> {
+    const preset = this.preset();
+    if (this.running || !preset) return;
+    const wanted = new Set(planSave(viewPhotos(this.deps.getBatch(), this.state), choices).toSave.map((photo) => photo.fingerprint));
+    const photos = this.state.photos.filter((photo) => wanted.has(photo.fingerprint));
+    const setSize = async (signal: AbortSignal) => {
+      if (this.deps.getBatch().preset?.id === preset.id) return;
+      const batch = await this.withRetries(() => this.deps.setSize(preset.id), signal);
+      await this.deps.updateBatch(() => batch);
+    };
+    const completed = await this.run('saving', photos, setSize, async (photo, signal) => {
+      const { crop, size, flags } = photo.prepared!;
+      this.patchPhoto(photo.fingerprint, { saveFailed: false });
+      try {
+        const { width, height, dpi } = preset;
+        const file = await this.deps.processor.render(await photo.read(), crop, { width, height, dpi, format: choices.format }, signal);
+        const content = new Uint8Array<ArrayBuffer>(await file.arrayBuffer());
+        const view = viewPhotos(this.deps.getBatch(), this.state).find((existing) => existing.fingerprint === photo.fingerprint);
+        const finished: FinishedFile = {
+          file,
+          sha256: await sha256(content),
+          details: {
+            name: photo.name,
+            presetId: preset.id,
+            format: choices.format,
+            crc32: crc32(content),
+            size,
+            crop: cropEditSchema.parse(crop),
+            flags: view?.flags ?? flags,
+          },
+        };
+        const saved = await this.withRetries(() => this.deps.send(photo.fingerprint, finished, signal), signal);
+        // Also after cancelling, because the server has it now.
+        await this.deps.updateBatch((batch) => withPhoto(batch, saved));
+      } catch (error) {
+        if (signal.aborted) return;
+        if (error instanceof ApiClientError && !ONE_PHOTO.has(error.code)) throw error;
+        this.patchPhoto(photo.fingerprint, { saveFailed: true });
+      }
+    });
+    await this.deps.refreshAccount().catch(() => undefined);
+    // The server may have more, or another state, than what was heard back.
+    if (!completed) await this.deps.refreshBatch().catch(() => undefined);
+  }
+
+  /** Runs one task at a time. An error in `start` or `work` ends it and is shown. Returns false if it ended early. */
+  private async run(
+    phase: Task['phase'],
+    photos: LocalPhoto[],
+    start: (signal: AbortSignal) => Promise<unknown>,
+    work: (photo: LocalPhoto, signal: AbortSignal) => Promise<void>,
+  ): Promise<boolean> {
+    if (photos.length === 0) return true;
+    const controller = new AbortController();
+    const { signal } = controller;
+    this.running = controller;
+    this.update({ task: { phase, done: 0, total: photos.length, startedAt: Date.now() }, problem: null });
+    const queue = [...photos];
+    let problem: string | null = null;
+    const workThrough = async () => {
+      for (let photo; !signal.aborted && (photo = queue.shift()); ) {
+        await work(photo, signal);
+        if (this.state.task && !signal.aborted) this.update({ task: { ...this.state.task, done: this.state.task.done + 1 } });
+      }
+    };
+    try {
+      await start(signal);
+      await Promise.all(Array.from({ length: MAX_PARALLEL }, workThrough));
+    } catch (error) {
+      if (!signal.aborted) {
+        problem =
+          error instanceof PhotoError
+            ? 'The face finder could not be started. Check your connection and try again.'
+            : errorMessage(error);
+      }
+      controller.abort();
+    }
+    // Otherwise the workspace has been cleared.
+    if (this.running === controller) {
+      this.running = null;
+      this.update({ task: null, problem });
+    }
+    return !signal.aborted;
+  }
+
+  private async withRetries<T>(request: () => Promise<T>, signal: AbortSignal): Promise<T> {
+    for (let attempt = 0; ; attempt++) {
+      try {
+        return await request();
+      } catch (error) {
+        const delay = RETRY_DELAYS_MS[attempt];
+        const transient = error instanceof ApiClientError && TRANSIENT.has(error.code);
+        if (signal.aborted || !transient || delay === undefined) throw error;
+        await pause(delay, signal);
+        signal.throwIfAborted();
+        // If this fails too, the next attempt reports why.
+        await this.deps.refreshAccount().catch(() => undefined);
+        signal.throwIfAborted();
+      }
+    }
+  }
+
+  /** Uses this crop for the finished photo. */
+  setCrop(fingerprint: string, crop: Crop) {
+    this.draft = false;
+    this.changePrepared(fingerprint, (prepared) => ({ ...prepared, crop }), { reviewed: true });
+  }
+
+  resetCrop(fingerprint: string): Crop | undefined {
+    this.draft = false;
+    this.changePrepared(fingerprint, (prepared) => ({ ...prepared, crop: prepared.autoCrop }));
+    return this.photo(fingerprint)?.prepared?.crop;
+  }
+
+  /** Looks for the face again, only inside this crop. Returns the new automatic crop. */
+  async findFaceIn(fingerprint: string, area: Crop): Promise<Crop | undefined> {
+    const photo = this.photo(fingerprint);
+    const preset = this.preset();
+    if (!photo?.prepared || !preset) return undefined;
+    const { signal } = this.life;
+    const { crop, flags, face } = await this.deps.processor.analyse(await photo.read(), preset, { area, signal });
+    this.draft = false;
+    const found = { crop, autoCrop: crop, face, flags: flags.filter((flag) => flag !== 'low_resolution') };
+    this.changePrepared(fingerprint, (prepared) => ({ ...prepared, ...found }), { reviewed: false });
+    return crop;
+  }
+
+  /** Gives every other photo with a face the framing of this one. */
+  applyToAll(fingerprint: string) {
+    const source = this.photo(fingerprint)?.prepared;
+    if (!source?.face) return;
+    const from = { ...source, ...source.face };
+    this.update({
+      photos: this.state.photos.map((photo) => {
+        const { prepared } = photo;
+        if (photo.fingerprint === fingerprint || !prepared?.face) return photo;
+        return { ...photo, saveFailed: false, prepared: { ...prepared, crop: applyCrop(from, { ...prepared, ...prepared.face }) } };
+      }),
+    });
+  }
+
+  /** Leaves a photo out, and takes its finished version out of the batch. */
+  async skip(fingerprint: string) {
+    const stored = this.deps.getBatch().photos.find((photo) => photo.fingerprint === fingerprint);
+    if (stored?.output) {
+      const removed = await this.deps.removeFinished(stored.id);
+      await this.deps.updateBatch((batch) => withPhoto(batch, removed));
+    }
+    this.draft = false;
+    this.patchPhoto(fingerprint, { skipped: true });
+  }
+
+  bringBack(fingerprint: string) {
+    this.patchPhoto(fingerprint, { skipped: false });
+  }
+
+  private photo = (fingerprint: string) => this.state.photos.find((photo) => photo.fingerprint === fingerprint);
+
+  private changePrepared(
+    fingerprint: string,
+    change: (prepared: NonNullable<LocalPhoto['prepared']>) => NonNullable<LocalPhoto['prepared']>,
+    others: Partial<LocalPhoto> = {},
+  ) {
+    const prepared = this.photo(fingerprint)?.prepared;
+    if (prepared) this.patchPhoto(fingerprint, { ...others, saveFailed: false, prepared: change(prepared) });
+  }
+
+  private patchPhoto(fingerprint: string, change: Partial<LocalPhoto>) {
+    this.update({ photos: this.state.photos.map((photo) => (photo.fingerprint === fingerprint ? { ...photo, ...change } : photo)) });
+  }
+
+  private patchFile(key: string, change: Partial<ChosenFile>) {
+    this.update({ files: this.state.files.map((file) => (file.key === key ? { ...file, ...change } : file)) });
+  }
+
+  private update(change: Partial<WorkspaceState>) {
+    this.state = { ...this.state, ...change };
+    for (const listener of this.listeners) listener();
+  }
+}
+
+/** Frees the memory of a preview. */
+function release({ prepared }: LocalPhoto) {
+  if (prepared) URL.revokeObjectURL(prepared.preview);
+}
+
+function failureOf(error: unknown): PhotoFailure {
+  if (!(error instanceof PhotoError)) return 'gone';
+  return error.reason === 'unreadable' ? 'damaged' : error.reason;
+}
+

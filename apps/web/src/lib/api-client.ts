@@ -18,7 +18,9 @@ export class ApiClientError extends Error {
 
 interface RequestOptions {
   method?: 'GET' | 'POST' | 'PUT' | 'DELETE';
+  /** Sent as JSON, or as it is if it is a file. */
   body?: unknown;
+  headers?: Record<string, string>;
   signal?: AbortSignal;
 }
 
@@ -28,19 +30,22 @@ export async function apiRequest<T>(path: string, schema: z.ZodType<T>, options:
   try {
     response = await fetch(path, {
       method: options.method ?? 'GET',
-      headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
-      body: options.body === undefined ? null : JSON.stringify(options.body),
+      headers: { Accept: 'application/json', 'Content-Type': 'application/json', ...options.headers },
+      body: options.body === undefined ? null : options.body instanceof Blob ? options.body : JSON.stringify(options.body),
       signal: options.signal ?? null,
     });
   } catch (cause) {
     throw new ApiClientError('NETWORK', 'Could not reach the service. Check your connection.', { cause });
   }
 
-  return parseReply(response.ok, await response.text(), schema);
+  const text = await response.text().catch((cause: unknown) => {
+    throw new ApiClientError('NETWORK', 'The connection was interrupted. Please try again.', { cause });
+  });
+  return parseReply(response.ok, text, schema);
 }
 
 /** Validates a reply body. A proxy can answer with HTML, so it is not trusted to be JSON. */
-export function parseReply<T>(ok: boolean, text: string, schema: z.ZodType<T>): T {
+function parseReply<T>(ok: boolean, text: string, schema: z.ZodType<T>): T {
   let body: unknown;
   try {
     body = JSON.parse(text);

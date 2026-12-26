@@ -10,6 +10,7 @@ import { accountQuery } from '../features/account/account-api.ts';
 import { signOut } from '../features/auth/auth-api.ts';
 import { useInstall } from '../features/pwa/install.ts';
 import { ApiClientError } from '../lib/api-client.ts';
+import { leaving } from '../lib/use-leave-guard.ts';
 
 const PAGES: { to: string; text: string; icon: IconName }[] = [
   { to: '/dashboard', text: 'Dashboard', icon: 'dashboard' },
@@ -53,12 +54,20 @@ export function AccountLayout() {
   const leave = useMutation({
     mutationFn: signOut,
     onSuccess: async () => {
+      leaving.giveUp();
       await navigate('/', { replace: true });
       queryClient.clear();
     },
   });
 
-  if (account.error instanceof ApiClientError && account.error.code === 'UNAUTHENTICATED') {
+  const signOutAfterAsking = async () => {
+    if (await leaving.ask()) leave.mutate();
+  };
+
+  const signedOut = account.error instanceof ApiClientError && account.error.code === 'UNAUTHENTICATED';
+  // Photos being worked on exist only in this tab, so it must not move on while there are any.
+  const keepPage = signedOut && account.data !== undefined && leaving.losesWork();
+  if (signedOut && !keepPage) {
     return <Navigate to="/sign-in" replace state={{ from: location.pathname }} />;
   }
   if (!account.data) {
@@ -91,7 +100,7 @@ export function AccountLayout() {
                 Install app
               </button>
             )}
-            <button type="button" className="text-link min-h-11" disabled={leave.isPending} onClick={() => leave.mutate()}>
+            <button type="button" className="text-link min-h-11" disabled={leave.isPending} onClick={() => void signOutAfterAsking()}>
               Sign out
             </button>
           </div>
@@ -99,6 +108,15 @@ export function AccountLayout() {
       </header>
       {/* Leaves room for the bar at the bottom of phones. */}
       <main className="page pt-8 pb-32 md:pt-12 md:pb-20">
+        {keepPage && (
+          <p role="alert" className="mb-6 rounded-control bg-butter px-4 py-3 font-medium text-pretty">
+            You have been signed out. Your photos are still here.{' '}
+            <a className="text-link" href="/sign-in" target="_blank" rel="noreferrer">
+              Sign in in a new tab
+            </a>
+            , then come back to this one and save them.
+          </p>
+        )}
         {leave.error && (
           <div className="mb-6">
             <ErrorNotice error={leave.error} />

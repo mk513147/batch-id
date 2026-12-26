@@ -11,7 +11,7 @@ function planDetails(plan: Plan): [string, string][] {
   return [
     ['Photos per batch', String(plan.maxImagesPerBatch)],
     ['Largest photo', formatBytes(plan.maxFileBytes)],
-    ['Upload per batch', formatBytes(plan.maxUploadBytes)],
+    ['Storage per batch', formatBytes(plan.maxUploadBytes)],
     ['Photos kept for', formatDays(plan.retentionDays)],
     ['Output', plan.outputFormats.map((format) => format.toUpperCase()).join(', ')],
   ];

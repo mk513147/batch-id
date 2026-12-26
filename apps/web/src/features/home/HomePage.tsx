@@ -5,7 +5,7 @@ import { Logo } from '../../components/Logo.tsx';
 import { Portraits, useAlignment } from '../../components/Portraits.tsx';
 
 const STEPS = [
-  { title: 'Upload', text: 'Drop in single photos or a ZIP file. JPEG, PNG and WebP all work.', colour: 'bg-sky' },
+  { title: 'Add', text: 'Drop in single photos or a ZIP file. JPEG, PNG and WebP all work.', colour: 'bg-sky' },
   {
     title: 'Check',
     text: 'Every face is found, straightened and cropped for you. Photos that need a second look are marked, with the reason.',
@@ -73,8 +73,8 @@ export function HomePage() {
             </h2>
             <div className="space-y-5 text-lg lg:col-span-5">
               <p className="text-pretty">
-                Only you can open them, and every batch is deleted automatically: originals, previews and final photos. You can also delete
-                a batch yourself at any time.
+                Your originals never leave your computer: faces are found and photos are cropped in your browser. Only the finished
+                photos are stored. Only you can open them, and every batch is deleted automatically.
               </p>
               <p className="text-pretty">Faces are found only to position them. Batch ID never identifies or matches people.</p>
               <Link className={buttonClass('inverse', 'mt-3')} to="/sign-up">

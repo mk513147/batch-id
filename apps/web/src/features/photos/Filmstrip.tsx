@@ -1,40 +1,37 @@
-import type { Batch } from '@batch-id/contracts';
 import { useEffect, useRef } from 'react';
 import { Link } from 'react-router';
-import { photoFile } from './photo-api.ts';
-import { PhotoImage } from './PhotoImage.tsx';
+import { useWorkspace } from '../workspace/use-workspace.ts';
+import { PhotoPicture } from './PhotoPicture.tsx';
 
 /** All photos of a batch in one row, to move between them without going back. */
-export function Filmstrip({ batch, currentId }: { batch: Batch; currentId: string }) {
+export function Filmstrip({ current }: { current: string }) {
+  const { batch, photos, preset } = useWorkspace();
   const strip = useRef<HTMLDivElement>(null);
-  const current = useRef<HTMLAnchorElement>(null);
+  const selectedLink = useRef<HTMLAnchorElement>(null);
 
   useEffect(() => {
-    if (!strip.current || !current.current) return;
+    if (!strip.current || !selectedLink.current) return;
     // Not scrollIntoView, which could also scroll the page.
-    strip.current.scrollLeft = current.current.offsetLeft - (strip.current.clientWidth - current.current.offsetWidth) / 2;
-  }, [currentId]);
+    strip.current.scrollLeft = selectedLink.current.offsetLeft - (strip.current.clientWidth - selectedLink.current.offsetWidth) / 2;
+  }, [current]);
 
-  const { preset } = batch;
-  if (!preset || batch.photos.length < 2) return null;
+  if (!preset || photos.length < 2) return null;
   return (
     <div ref={strip} className="relative -mx-1 flex gap-2 overflow-x-auto p-1 pb-3">
-      {batch.photos.map((photo, index) => {
-        const selected = photo.id === currentId;
+      {photos.map((photo, index) => {
+        const selected = photo.fingerprint === current;
         return (
           <Link
-            key={photo.id}
-            ref={selected ? current : undefined}
-            to={`/batches/${batch.id}/photos/${photo.id}`}
+            key={photo.fingerprint}
+            ref={selected ? selectedLink : undefined}
+            to={`/batches/${batch.id}/photos/${photo.fingerprint}`}
             aria-label={`Photo ${index + 1}: ${photo.name}`}
             aria-current={selected || undefined}
             className="relative h-18 shrink-0 transition duration-150 not-aria-[current]:opacity-60 hover:opacity-100 aria-[current]:outline-3 aria-[current]:outline-cobalt"
             style={{ aspectRatio: preset.width / preset.height }}
           >
             <span className="@container-size absolute inset-0 block overflow-hidden bg-mist">
-              {photo.size && photo.crop && photo.hasPreview && (
-                <PhotoImage src={photoFile(batch.id, photo.id, 'preview')} alt="" size={photo.size} crop={photo.crop} />
-              )}
+              <PhotoPicture batchId={batch.id} photo={photo} />
             </span>
             {photo.status === 'needs_review' && (
               <span className="absolute top-1 left-1 size-2.5 rounded-full bg-amber-500 ring-2 ring-white" />

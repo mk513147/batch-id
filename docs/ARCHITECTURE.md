@@ -1,19 +1,25 @@
 # Architecture
 
 ```
-Browser ──> API (Cloudflare Workers) ──> PostgreSQL <── Image worker (Python)
-                     └──> Private object storage <────────────┘
+Browser ──> API (Cloudflare Workers) ──> PostgreSQL
+(finds faces,        └──> Private object storage (finished photos only)
+ crops photos)
 ```
 
 | Part | Location | Responsibility |
 |---|---|---|
-| Web app | `apps/web` | React user interface |
-| API | `apps/api` | Accounts, plans, quota, uploads, downloads, expiry |
+| Web app | `apps/web` | React user interface. Opens ZIP files, finds faces and makes the finished photos (`src/processing`) |
+| API | `apps/api` | Accounts, plans, quota, saving, downloads, scheduled deletion |
 | Contracts | `packages/contracts` | Response schemas shared by the web app and API |
-| Image worker | `services/worker` | Image validation, ZIP extraction, face detection, rendering |
+| Image worker | `services/worker` | No longer used by the app. Reference for the tests until it is removed |
 | Migrations | `db/migrations` | The only definition of the database schema |
 
-The API and image worker never call each other. They share the database, where the worker claims rows from the `processing_jobs` table.
+## Working on a batch
+
+`apps/web/src/features/workspace` holds the photos of one batch in the memory of the tab: originals, crops and previews. The pages of the batch share it, and leaving them clears it. The server learns about a photo only when its finished version is saved. A photo is identified by the SHA-256 of its original.
+
+- **Loading screen:** covers the page while photos are prepared or saved. It asks the user to keep the tab open, keeps the screen on and shows progress in the tab's title. Looking at another tab does not stop the work.
+- **Losing work:** leaving the batch, signing out, reloading or closing the tab asks first if anything is not saved.
 
 ## Hosting
 
@@ -27,14 +33,12 @@ Nothing is deployed.
 | Database pooling | Cloudflare Hyperdrive | Free plan: 100,000 queries a day |
 | Sign-in | Supabase Auth | Free up to 50,000 monthly users. Its own email sender reaches only project members, 2 emails an hour |
 | Object storage | Cloudflare R2 | 10 GB-month free, then metered |
-| Image worker | Undecided | Cannot run on Workers Free |
 
 Consequences:
 
-- **No CPU-heavy work in the API.** Image decoding, ZIP extraction and password hashing do not fit in 10 ms.
-- **Files stream between the browser and storage** and are never held in memory. Their bodies bypass Express (`apps/api/src/worker.ts`), because copying them through JavaScript would use too much CPU. ZIP files must stay under 100 MB.
-- **ZIP photos are counted by the image worker**, which reserves quota for them before adding any.
-- **One connection per request.** Workers cannot share sockets between requests, so each request opens and closes a client. Uploads release it while the file is arriving.
+- **No CPU-heavy work in the API.** Images and ZIP files are handled in the browser, and passwords by Supabase.
+- **Files stream between the browser and storage** and are never held in memory. Their bodies bypass Express (`apps/api/src/worker.ts`), because copying them through JavaScript would use too much CPU.
+- **One connection per request.** Workers cannot share sockets between requests, so each request opens and closes a client. Saving a photo releases it while the file is arriving.
 - **Hyperdrive query caching must be disabled.** Cached reads would return stale quota and ownership data.
 - **Only standard PostgreSQL features are used**, so the database can move to another host by changing `DATABASE_URL`.
 
@@ -66,19 +70,23 @@ Consequences:
 | 2026-12-24 | The editor is written for this application, without an image-editing library | It moves one image behind a frame. Browser features cover that |
 | 2026-12-24 | Photos are turned with OpenCV, not Pillow | Pillow's rotation made photos slightly darker |
 | 2026-12-26 | Photos will be processed in the browser, and only finished photos stored. The image worker stays until that is complete | Originals never leave the user's computer, and there is no worker to host |
+| 2026-12-26 | Crops and originals are kept in the tab's memory only, not in the browser's storage | Private photos do not stay behind on shared computers. A reload before saving loses the work, so the app warns |
+| 2026-12-26 | A photo counts towards the month when it is first saved | The server knows nothing about it earlier |
+| 2026-12-26 | A Workers cron job deletes expired batches. Replaces the decision of 2026-12-24 | No other service has to run |
+| 2026-12-26 | The warning says to keep the tab open, not to stay on it | Other tabs can be used meanwhile. Only closing or reloading loses work |
 | 2026-12-26 | LiteRT.js for the face models in the browser | Google's own runtime for the same model files. It contacts no other server |
 | 2026-12-26 | Own ZIP reader in the browser, no library | Browsers can already decompress. What remains is small, and the limits against hostile files are ours |
 
 ## Photo analysis
 
-The image worker runs one job per photo:
+For each photo, in a background thread of the browser (`apps/web/src/processing`):
 
 1. **Decode** at up to 1280 pixels, with the EXIF orientation applied. The original is never changed.
 2. **Find faces** in all four orientations, because a sideways face can be found with misplaced points in the wrong one. The orientation with the highest score wins.
 3. **Place points** on each face with the landmark model, twice: the first pass straightens the view for the second.
 4. **Calculate the crop** from the eyes, chin and preset. The crown is estimated, because hair and hats hide it. The crop is moved or shrunk to stay inside the photo.
 5. **Flag** anything a person should check.
-6. **Store a preview** of up to 1280 pixels, for display only.
+6. **Make a preview** of up to 1280 pixels, for display only. It stays in the tab's memory.
 
 Rotation corrects the eye line only above 1 degree, and never when confidence is low. Photos are not enlarged: a crop with fewer pixels than the output is flagged.
 
@@ -91,9 +99,7 @@ Rotation corrects the eye line only above 1 degree, and never when confidence is
 
 Other metadata, such as location and camera, is left out of final photos. A photo is enlarged only if the user asked for it.
 
-The crop rules exist twice: in the browser and API (`packages/contracts/src/crop.ts`) and in the image worker (`vision/crop.py`). Both are tested with `tests/fixtures/crop-cases.json`.
-
-The image worker needs about 900 MB of memory for the largest photo allowed. Typical phone photos need far less.
+The crop rules in `packages/contracts/src/crop.ts` are tested against the image worker's with `tests/fixtures/crop-cases.json`.
 
 ## Sign-in
 
@@ -104,7 +110,7 @@ The image worker needs about 900 MB of memory for the largest photo allowed. Typ
 
 ## Before launch
 
-1. **Choose where to run the image worker.** It needs about 1 GB of memory and must always run: without it, nothing is processed or deleted.
+1. **Remove the image worker and the old upload routes**, which the app no longer uses.
 2. **Choose an email (SMTP) provider** for Supabase. Its own sender reaches only project members.
 3. **Create the production resources:** Supabase project, R2 bucket with a lifecycle rule, and Hyperdrive with query caching disabled. Put its ID in `apps/api/wrangler.jsonc`.
 4. **Confirm the limits and prices** of the chosen plans, including CPU time and rate limiting on Workers.

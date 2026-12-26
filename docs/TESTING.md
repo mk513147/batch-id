@@ -4,7 +4,7 @@
 |---|---|---|
 | API, contracts and web unit tests | `npm test` | Nothing |
 | Integration tests | `npm run test:integration` | `TEST_DATABASE_URL` |
-| End-to-end tests in a browser | `npm run test:e2e` | `npm run build`, `npm run worker:setup`, `npm run dataset:download`, `TEST_DATABASE_URL`, Chrome or Edge |
+| End-to-end tests in a browser | `npm run test:e2e` | `npm run build`, for one check of the finished files `npm run worker:setup`, `npm run dataset:download`, `TEST_DATABASE_URL`, Chrome or Edge |
 | Image worker | `npm run worker:test` | `npm run worker:setup` |
 | Face detection accuracy | `npm run worker:test:accuracy` | `npm run worker:setup`, `npm run dataset:download` |
 | Photo processing in the browser | `npm run test:processing` | `npm run dataset:download`, `npm run worker:setup`, once `npm run test:processing:record` |
@@ -18,7 +18,7 @@ Integration tests fail, rather than skip, when `TEST_DATABASE_URL` is missing, a
 
 Run the three database suites one after the other. They share the test database and its job queue.
 
-Unit tests run in Node.js, not the Workers runtime, and web tests run without layout. The end-to-end tests cover both: they run the built web app, the API in the local Workers runtime and the image worker, with only Supabase replaced. Run them after changing `apps/api/src/worker.ts`, API dependencies, the crop editor or the service worker.
+Unit tests run in Node.js, not the Workers runtime, and web tests run without layout and with a stand-in for photo processing. The end-to-end tests cover all of it: they run the built web app and the API in the local Workers runtime, with only Supabase replaced. Run them after changing `apps/api/src/worker.ts`, API dependencies, the crop editor or the service worker.
 
 ## Face detection accuracy
 
@@ -52,7 +52,7 @@ Known weaknesses:
 
 ## Photo processing in the browser
 
-The code in `apps/web/src/processing` is meant to replace the image worker. **The app does not use it yet.** Its tests run in a real browser and compare it with the worker, using the worker's own accuracy tests. Choose the browser with the `BROWSER` environment variable: `chrome` (the default), `msedge`, `firefox` or `webkit`. The last two must first be installed with `node node_modules/playwright-core/cli.js install firefox webkit`.
+The code in `apps/web/src/processing` replaces the image worker. Its tests run in a real browser and compare it with the worker, using the worker's own accuracy tests. Choose the browser with the `BROWSER` environment variable: `chrome` (the default), `msedge`, `firefox` or `webkit`. The last two must first be installed with `node node_modules/playwright-core/cli.js install firefox webkit`.
 
 Measured on 2026-12-26 with the same 120 photos:
 
@@ -62,7 +62,7 @@ Measured on 2026-12-26 with the same 120 photos:
 | Firefox 162 | 119 | Median 0.01%, at most 1.90% |
 | WebKit 27.2 | 118 | Median 0.01%, at most 1.88% |
 
-The WebKit that Playwright offers for Windows cannot draw in a worker, so there the code runs on the page. Test Safari on a Mac by hand.
+The WebKit that Playwright offers for Windows cannot draw in a worker, so there the code runs on the page. The app itself refuses to work in it, as in Safari before 16.4. Test Safari on a Mac by hand.
 
 `node tests/processing/background-tab.ts` measures whether processing goes on while the user looks at another tab. In Chrome and Edge it was not slower over 10 seconds. Longer times were not measured.
 
@@ -70,16 +70,17 @@ The WebKit that Playwright offers for Windows cannot draw in a worker, so there 
 
 | Threat | Where it is tested |
 |---|---|
-| Opening or changing another user's photos | `editing.test.ts`, `retention.test.ts`, `app.test.ts` (end to end) |
+| Opening or changing another user's photos | `saving.test.ts`, `editing.test.ts`, `retention.test.ts`, `app.test.ts` (end to end) |
 | Forged sessions and requests from other websites | `auth.test.ts`, `app.test.ts` (API) |
 | Downloads after expiry or deletion | `retention.test.ts` |
-| Broken, oversized or hostile ZIP files, and paths inside them | `test_archive.py`, `test_jobs.py` |
-| Oversized uploads and files pretending to be photos | `uploads.test.ts`, `test_photo.py` |
-| Using more than the quota through parallel uploads | `quota.test.ts`, `uploads.test.ts`, `test_jobs.py` |
+| Broken, oversized or hostile ZIP files, and paths inside them | `zip.test.ts`, `test_archive.py`, `test_jobs.py` |
+| Oversized files and files pretending to be finished photos | `saving.test.ts`, `uploads.test.ts`, `test_photo.py` |
+| Using more than the quota through parallel requests | `saving.test.ts`, `quota.test.ts`, `uploads.test.ts`, `test_jobs.py` |
 | Interrupted uploads | `uploads.test.ts`, `app.test.ts` (end to end) |
-| Failed deletions and deleting during processing | `test_retention.py` |
+| Failed deletions and deleting during processing | `cleanup.test.ts`, `test_retention.py` |
 
 ## Check by hand before release
 
 - Sign-up, sign-in and password reset with the real Supabase project.
-- Installing the app, uploading and pinch zoom on an Android phone and an iPhone.
+- The whole journey in Safari on a Mac, including the loading screen.
+- Installing the app, preparing photos and pinch zoom on an Android phone and an iPhone.

@@ -22,7 +22,7 @@ export function UpdateNotice() {
   if (!updateReady) return null;
   return (
     <div role="status" className="flex flex-wrap items-center gap-x-6 justify-center gap-y-1 bg-ink px-6 py-3 font-medium text-white">
-      <span>A new version is ready. Finish uploads and save changes first.</span>
+      <span>A new version is ready. Save your photos first.</span>
       <button type="button" className="underline underline-offset-4 hover:no-underline" onClick={() => void update()}>
         Update now
       </button>

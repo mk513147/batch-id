@@ -26,7 +26,7 @@ export function RecentBatches() {
       {error && <ErrorNotice error={error} />}
       {!batches && !error && <Loading>Loading…</Loading>}
       {batches?.length === 0 && (
-        <p className="rounded-panel border-2 border-dashed border-line p-8 text-center text-graphite">Batches you upload appear here.</p>
+        <p className="rounded-panel border-2 border-dashed border-line p-8 text-center text-graphite">Your batches appear here.</p>
       )}
       {batches && batches.length > 0 && <BatchList batches={batches.slice(0, SHOWN)} />}
     </section>

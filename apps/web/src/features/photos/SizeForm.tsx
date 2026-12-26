@@ -1,19 +1,18 @@
-import type { Batch, Preset } from '@batch-id/contracts';
+import type { Preset } from '@batch-id/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Button } from '../../components/Button.tsx';
 import { ErrorNotice } from '../../components/ErrorNotice.tsx';
 import { Loading } from '../../components/Loading.tsx';
-import { batchQuery } from '../uploads/upload-api.ts';
-import { useSetBatch } from '../uploads/use-set-batch.ts';
 import { CustomSizeForm } from './CustomSizeForm.tsx';
 import { presetsQuery, removePreset } from './photo-api.ts';
 import { SizePreview } from './SizePreview.tsx';
 
 interface SizeFormProps {
-  batchId: string;
-  current?: Preset | null;
-  action: (batchId: string, presetId: string) => Promise<Batch>;
+  current: Preset | null;
+  /** Whether photos already have the current size, so choosing it again does nothing. */
+  isChange?: boolean;
+  onChoose: (preset: Preset) => void;
   submitLabel: string;
   /** Explains the consequences of submitting. */
   note: string;
@@ -21,19 +20,11 @@ interface SizeFormProps {
 }
 
 /** Chooses the photo size of a whole batch. */
-export function SizeForm({ batchId, current, action, submitLabel, note, disabled = false }: SizeFormProps) {
+export function SizeForm({ current, isChange = false, onChoose, submitLabel, note, disabled = false }: SizeFormProps) {
   const queryClient = useQueryClient();
   const { data: presets, error } = useQuery(presetsQuery);
   const [chosen, setChosen] = useState(current?.id);
   const preset = presets?.find((option) => option.id === chosen) ?? presets?.[0];
-  const { queryKey } = batchQuery(batchId);
-  const setBatch = useSetBatch(batchId);
-  const submit = useMutation({
-    mutationFn: (presetId: string) => action(batchId, presetId),
-    onSuccess: setBatch,
-    // The batch may have changed in another tab, so show its real state.
-    onError: () => queryClient.invalidateQueries({ queryKey }),
-  });
   const remove = useMutation({
     mutationFn: removePreset,
     onSuccess: (left) => queryClient.setQueryData(presetsQuery.queryKey, left),
@@ -47,7 +38,7 @@ export function SizeForm({ batchId, current, action, submitLabel, note, disabled
         className="space-y-5"
         onSubmit={(event) => {
           event.preventDefault();
-          submit.mutate(preset.id);
+          onChoose(preset);
         }}
       >
         <SizePreview preset={preset} />
@@ -76,11 +67,11 @@ export function SizeForm({ batchId, current, action, submitLabel, note, disabled
           </div>
           <p className="mt-2 text-graphite">Check the size and rules with whoever asked for the photos.</p>
         </div>
-        <Button type="submit" className="w-full" disabled={disabled || submit.isPending || preset.id === current?.id}>
+        <Button type="submit" className="w-full" disabled={disabled || (isChange && preset.id === current?.id)}>
           {submitLabel}
         </Button>
         <p className="text-sm text-graphite">{note}</p>
-        {(submit.error ?? remove.error) && <ErrorNotice error={submit.error ?? remove.error} />}
+        {remove.error && <ErrorNotice error={remove.error} />}
       </form>
       <details className="disclosure mt-5 border-t border-line pt-2">
         <summary>Add your own size</summary>
