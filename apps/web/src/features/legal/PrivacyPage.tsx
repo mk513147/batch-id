@@ -94,8 +94,14 @@ export function PrivacyPage() {
                 <strong>Signing in with a password.</strong> The password is stored only in a protected form that cannot be read.
               </li>
             </List>
-            <p className="mt-3">These details are kept until your account is deleted. Your photos are then deleted at once, and normally everything else within
-              two days.</p>
+            <p className="mt-3">
+              These details are kept until your account is deleted. Your photos are then deleted at once, and normally everything else
+              within two days.
+            </p>
+            <p className="mt-3">
+              Every day we copy these details to a computer of our own, so that they are not lost if something breaks. The copies contain
+              no photos or file names, and are normally deleted after 30 days. Details of a deleted account can stay in them until then.
+            </p>
           </Section>
           <Section id="cookies" title="Cookies">
             <p>

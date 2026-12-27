@@ -389,6 +389,23 @@ Settings are in `.env.production`, which is never committed. Log in once with `n
 
 The R2 bucket `batch-id-photos` deletes any file after 35 days, in case cleanup missed one. The longest plan keeps photos for 30 days.
 
+## Backups
+
+Windows runs `npm run db:backup` every day at 13:00, or soon after the computer is next on. Set this up once per computer with `powershell -File scripts/schedule-backup.ps1`. PostgreSQL must be installed, and `.env.production` filled in.
+
+- **Where:** `Documents\Batch ID backups`, one folder per backup, named by date and time in UTC. Only this Windows user and administrators can open them.
+- **What:** `app.sql` has the application's tables, and `accounts.sql` the sign-in accounts. Photos, their names and checksums are left out, so what a user deletes does not live on here.
+- **How long:** 30 days, which the privacy policy states. Older ones are removed after a new one succeeds.
+- **Problems:** each run adds a line to `backup.log`. It tries three times, and shows a message once the newest backup is 3 days old.
+
+To restore into a new, empty Supabase project, with `psql` from the PostgreSQL folder and the new connection string:
+
+1. `psql --single-transaction -v ON_ERROR_STOP=1 -f accounts.sql "<connection string>"`
+2. `psql --single-transaction -v ON_ERROR_STOP=1 -f app.sql "<connection string>"`
+3. Put the new project's values into `.env.production`, then run `npm run db:production`. Point Hyperdrive at the new database, set up Google sign-in in the new project, and run `npm run deploy`.
+
+Batches come back without their photos. Restoring into a plain PostgreSQL 18 with copies of Supabase's sign-in tables was tested on 2026-12-27, and all rows matched. A new Supabase project was not tested.
+
 ## Commands
 
 | Command | Purpose |

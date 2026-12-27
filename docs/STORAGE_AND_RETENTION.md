@@ -54,6 +54,8 @@ A crash or storage failure in between leaves the batch at "deleting", and cleanu
 2. Cleanup deletes the files, usually within a minute.
 3. After a day, cleanup removes the rest: plan, usage, history and own photo sizes. Until then, an empty row stops a session that is still open from creating the account again.
 
+Daily backups on the owner's computer keep the account details for up to 30 more days, but nothing about photos. After restoring one, delete again the users who were deleted since. See [Backups](DEVELOPMENT_GUIDE.md#backups).
+
 ## Downloads
 
 Files are sent only to the signed-in owner, straight from storage. A ZIP download is put together while it is sent, so no extra copy is stored. If a file is missing, the download fails instead of being incomplete. The limit is 4 GB.

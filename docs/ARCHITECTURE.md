@@ -111,6 +111,6 @@ There are three ways to get an account: signing in with Google, being given one 
 1. **Set up Google sign-in** for the production project, and `CONTACT_URL` for people without a Google account. An email (SMTP) provider can follow later: connect it in Supabase, then set `EMAIL_ENABLED` to `on`.
 2. **Production resources:** done on 2026-12-27. See [Deploy](DEVELOPMENT_GUIDE.md#deploy). The live site shares its Supabase project with development, so both have the same sign-in accounts.
 3. **Confirm the limits and prices** of the hosting plans, including rate limiting on Workers. In the first live test, requests used 2 to 26 ms of CPU time. The Free plan allows 10 ms and stopped none of them, but may do so under load. Workers Paid removes that risk.
-4. **Set up database backups.** Supabase Free has none.
+4. **Database backups:** Supabase Free has none, so a copy is made on the owner's computer every day. See [Backups](DEVELOPMENT_GUIDE.md#backups).
 5. **Check the privacy policy** at `/privacy`, and set `OPERATOR_NAME` and `CONTACT_URL`, which it shows. It promises that accounts are deleted on request, which an administrator does on the admin page.
 6. **Test by hand** as listed in [TESTING.md](TESTING.md#check-by-hand-before-release).
