@@ -28,6 +28,8 @@ export const plan = (id: string, overrides: Partial<Plan> = {}): Plan => ({
   maxUnzippedBytes: 100_000_000,
   retentionDays: 1,
   outputFormats: ['jpeg'],
+  maxBackgroundsPerPeriod: 10,
+  fullBackgrounds: false,
   selfService: false,
   prices: { inr: { month: 0, year: 0 }, usd: { month: 0, year: 0 } },
   ...overrides,
@@ -37,7 +39,7 @@ export const account: Account = {
   isAdmin: false,
   hasPassword: true,
   plan: plan('free'),
-  usage: { periodStart: '2026-12-01', periodEnd: '2027-01-01', used: 12, reserved: 3, usedByOthers: 0 },
+  usage: { periodStart: '2026-12-01', periodEnd: '2027-01-01', used: 12, reserved: 3, usedByOthers: 0, backgrounds: 0 },
 };
 
 export const PRESETS: Preset[] = [
@@ -68,6 +70,7 @@ export const photoOf = (overrides: Partial<Photo> = {}): Photo => ({
   flags: [],
   size: { width: 2000, height: 3000 },
   crop: { centreX: 1000, centreY: 1500, width: (1000 * 413) / 531, height: 1000, angle: 0 },
+  background: null,
   output: { format: 'jpeg', bytes: 81_200 },
   ...overrides,
 });

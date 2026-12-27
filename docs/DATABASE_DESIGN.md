@@ -19,9 +19,9 @@ The schema is defined by the files in `db/migrations`. All tables are in the `ap
 | `users` | One row per Supabase Auth user, with the same ID. `is_admin` opens the admin page and is set only from the command line. `is_managed` marks accounts created by an administrator. `suspended_at` blocks a user, and `deleted_at` starts the deletion |
 | `subscriptions` | Plan history. At most one active row per user |
 | `usage_records` | Photos used and reserved per user and calendar month (UTC) |
-| `quota_reservations` | Quota held for one photo while it is being saved, and what was charged. `device_id` is the random ID of the browser, kept only for accounts that share the free allowance |
+| `quota_reservations` | Quota held for one photo while it is being saved, and what was charged. `device_id` is the random ID of the browser, kept only for accounts that share the free allowance. `background_period` is the month in which the photo was first saved with a new background |
 | `upload_batches` | Lifecycle and `expires_at`, fixed at creation |
-| `images` | One row per saved photo: name, checksum of the original, size, flags and crop |
+| `images` | One row per saved photo: name, checksum of the original, size, flags, crop and new background |
 | `stored_objects` | One row per finished photo in storage, so each deletion is confirmed and retried. It is in use while `delete_after` is null |
 | `crop_presets` | Output sizes and face position. `user_id` is null for shared presets |
 
@@ -72,5 +72,7 @@ Update the `plans` row; no code change is needed. For example:
 ```sql
 UPDATE app.plans SET max_images_per_period = 100 WHERE id = 'free';
 ```
+
+`max_backgrounds_per_period` limits new backgrounds a month; null means all photos. `full_backgrounds` allows other colours than white, transparency and improved cutouts.
 
 Prices are in the same row (`inr_per_month`, `inr_per_year`, `usd_per_month`, `usd_per_year`), in whole rupees and dollars. They are only shown on the Plans page. Payment is arranged with the user outside the application, and an administrator then assigns the plan. It does not end by itself.

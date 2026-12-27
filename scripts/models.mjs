@@ -1,4 +1,4 @@
-// Downloads the face models for the web app and prepares them for LiteRT.js. Does nothing if they are ready.
+// Downloads the models for the web app and prepares them. Does nothing if they are ready.
 // The build runs it: node scripts/models.mjs
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -22,6 +22,23 @@ const MODELS = [
     url: `${source}/MediaPipe-FaceLandmarker/resolve/cfb66f449dc5cb9f8dada3d52174d4cdae1c9ef1/face_landmarker.task`,
     sha256: 'c7d54204ce0448474c7f3fa9af494787c0965cbdd6f20fc72867e43046bd43d5',
     prepared: '1daa04f631a8592b92cca082240645b8c1cb0b0c1ff7ee9b031fa4fb8842dbc2',
+  },
+];
+
+// The background models, for ONNX Runtime: MODNet (Apache-2.0) and BiRefNet lite (MIT).
+const BACKGROUND_MODELS = [
+  {
+    file: 'modnet.onnx',
+    url: 'https://huggingface.co/Xenova/modnet/resolve/fa2fa546052fba4c08921230a26cc69a333fca12/onnx/model.onnx',
+    sha256: '07c308cf0fc7e6e8b2065a12ed7fc07e1de8febb7dc7839d7b7f15dd66584df9',
+    parts: 1,
+  },
+  {
+    file: 'birefnet-lite-512.onnx',
+    url: 'https://huggingface.co/studioludens/birefnet-lite-512/resolve/962e67969ec6acec9c19fab76acee4f5e22e990c/onnx/model.onnx',
+    sha256: '1cb0fb360dadd15af77c639085d77a9df67db0c64315560c3de005f676345ac2',
+    // Cloudflare Pages takes no files above 25 MiB.
+    parts: 8,
   },
 ];
 
@@ -66,4 +83,16 @@ for (const { file, url, sha256, prepared } of MODELS) {
   const model = withFixedBatch(content);
   if (checksum(model) !== prepared) throw new Error(`${file} was not prepared as expected: ${checksum(model)}`);
   writeFileSync(path, model);
+}
+
+for (const { file, url, sha256, parts } of BACKGROUND_MODELS) {
+  const paths = parts === 1 ? [join(folder, file)] : Array.from({ length: parts }, (_, i) => join(folder, `${file}.${i}`));
+  if (paths.every((path) => existsSync(path)) && checksum(Buffer.concat(paths.map((path) => readFileSync(path)))) === sha256) continue;
+  console.log(`Downloading ${file}, only this time`);
+  const response = await fetch(url, { signal: AbortSignal.timeout(900_000) });
+  if (!response.ok) throw new Error(`${file} could not be downloaded: ${response.status}`);
+  const content = new Uint8Array(await response.arrayBuffer());
+  if (checksum(content) !== sha256) throw new Error(`${file} does not match its expected checksum`);
+  const size = Math.ceil(content.length / parts);
+  paths.forEach((path, i) => writeFileSync(path, content.subarray(i * size, (i + 1) * size)));
 }

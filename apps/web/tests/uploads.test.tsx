@@ -5,6 +5,7 @@ import { makeZip } from './make-zip.ts';
 import { analysed, fakeModule, processing, resetProcessing } from './fake-processor.ts';
 import { account, answer, batchOf, choose, click, fileOf, ok, PRESETS, renderAt, saveReplies, signedOut, stubApi, png, stubPreviews } from './support.tsx';
 
+vi.mock('../src/processing/background-remover.ts', async (original) => ({ ...(await original<object>()), ...(await import('./fake-processor.ts')).fakeRemoverModule }));
 vi.mock('../src/processing/photo-processor.ts', async () => (await import('./fake-processor.ts')).fakeModule);
 
 beforeEach(() => {

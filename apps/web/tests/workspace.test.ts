@@ -4,8 +4,9 @@ import { unsavedPhotos, viewPhotos } from '../src/features/workspace/photo-view.
 import { Workspace, type WorkspaceDependencies } from '../src/features/workspace/workspace.ts';
 import { ApiClientError } from '../src/lib/api-client.ts';
 import { PhotoError } from '../src/processing/photo-file.ts';
-import { analysed, processing, resetProcessing } from './fake-processor.ts';
-import { account, batchOf, fingerprintOf, photoOf, PRESETS, png } from './support.tsx';
+import { BackgroundError } from '../src/processing/background-remover.ts';
+import { analysed, processing, remover, resetProcessing } from './fake-processor.ts';
+import { account, batchOf, fingerprintOf, photoOf, plan, PRESETS, png } from './support.tsx';
 
 const [SMALL, LARGE] = [PRESETS[0]!, PRESETS[1]!];
 const JPEG = { format: 'jpeg', enlarge: false } as const;
@@ -23,6 +24,7 @@ function setup(photos: Photo[] = [], options: { account?: Account } = {}) {
   let batch: Batch = batchOf(photos, photos.length > 0 ? {} : { preset: null });
   const deps = {
     processor: processing,
+    remover,
     getBatch: () => batch,
     getAccount: () => options.account ?? account,
     updateBatch: vi.fn(async (change: (batch: Batch) => Batch) => void (batch = change(batch))),
@@ -33,6 +35,7 @@ function setup(photos: Photo[] = [], options: { account?: Account } = {}) {
         fingerprint,
         name: details.name,
         crop: { ...details.crop, width: 1 },
+        background: details.background,
         output: { format: details.format, bytes: file.size },
       }),
     ),
@@ -283,5 +286,151 @@ describe('changing photos', () => {
     });
     expect(await t.workspace.findFaceIn(print(1), area)).toMatchObject({ centreX: 777 });
     expect(t.views()[0]).toMatchObject({ status: 'needs_review', edited: false, flags: ['turned_away'] });
+  });
+});
+
+describe('backgrounds', () => {
+  const paid = { ...account, plan: plan('basic', { maxBackgroundsPerPeriod: null, fullBackgrounds: true, outputFormats: ['jpeg', 'png'] }) };
+  const free = (backgrounds: number) => ({ ...account, usage: { ...account.usage, backgrounds } });
+  async function prepared(seeds: number[], options: Parameters<typeof setup>[1] = { account: paid }, photos: Photo[] = []) {
+    const t = setup(photos, options);
+    await t.workspace.add(seeds.map((seed) => fileOf(seed)));
+    return t;
+  }
+  const settled = (t: ReturnType<typeof setup>) =>
+    vi.waitFor(() => expect(t.views().filter((photo) => photo.background && !photo.cutout && !photo.cutoutFailed)).toEqual([]));
+
+  it('keeps the original unless a background is chosen', async () => {
+    const t = await prepared([1]);
+    await t.workspace.prepare(SMALL);
+    await t.workspace.save(JPEG);
+    expect(remover.cut).not.toHaveBeenCalled();
+    expect(t.deps.send.mock.lastCall![1].details.background).toBeNull();
+    expect(processing.render.mock.lastCall![2]).not.toHaveProperty('background');
+  });
+
+  it('removes backgrounds after cropping, and saves with the new colour', async () => {
+    const t = await prepared([1, 2]);
+    t.workspace.setBackground('#ffffff');
+    await t.workspace.prepare(SMALL);
+    await settled(t);
+    expect(remover.cut).toHaveBeenCalledTimes(2);
+    const { model, face } = remover.cut.mock.calls[0]![0];
+    expect(model).toBe('small');
+    // Between the eyes at 1400 and the chin at 1700, in a crop from 1000 to 2000.
+    expect(face).toMatchObject({ x: 0.5, y: 0.55 });
+    await t.workspace.save(JPEG);
+    expect(t.deps.send.mock.lastCall![1].details.background).toEqual({ colour: '#ffffff', improved: false });
+    expect(processing.render.mock.lastCall![2].background).toMatchObject({ colour: '#ffffff' });
+    expect(t.unsaved()).toBe(0);
+    // Another colour needs saving again, but no new cutouts.
+    t.workspace.setBackground('#3f7fd6');
+    expect(t.unsaved()).toBe(2);
+    await t.workspace.save(JPEG);
+    expect(remover.cut).toHaveBeenCalledTimes(2);
+  });
+
+  it('makes a new cutout when the crop changes', async () => {
+    const t = await prepared([1]);
+    t.workspace.setBackground('#ffffff');
+    await t.workspace.prepare(SMALL);
+    await settled(t);
+    const { crop } = t.views()[0]!.prepared!;
+    t.workspace.setCrop(print(1), crop);
+    expect(t.views()[0]!.cutout).not.toBeNull();
+    t.workspace.setCrop(print(1), { ...crop, centreX: 900 });
+    expect(t.views()[0]!.cutout).toBeNull();
+    await settled(t);
+    expect(remover.cut).toHaveBeenCalledTimes(2);
+    expect(t.views()[0]!.cutout!.crop.centreX).toBe(900);
+  });
+
+  it('does not use a cutout whose crop changed while it was made', async () => {
+    const t = await prepared([1]);
+    t.workspace.setBackground('#ffffff');
+    remover.cut.mockImplementationOnce(async () => {
+      t.workspace.setCrop(print(1), { ...t.views()[0]!.prepared!.crop, centreX: 900 });
+      return { mask: new Blob(['old']), preview: new Blob(['old']), faceKept: 1 };
+    });
+    await t.workspace.prepare(SMALL);
+    await settled(t);
+    expect(await t.views()[0]!.cutout!.mask.text()).toBe('mask');
+  });
+
+  it('marks a cutout without the whole face, and improves only the chosen photo', async () => {
+    const t = await prepared([1, 2]);
+    t.workspace.setBackground('#ffffff');
+    remover.cut.mockImplementationOnce(async () => ({ mask: new Blob(['bad']), preview: new Blob(['bad']), faceKept: 0.4 }));
+    await t.workspace.prepare(SMALL);
+    await settled(t);
+    expect(t.views().map(({ status, flags }) => [status, flags])).toEqual([['needs_review', ['unclear_background']], ['ready', []]]);
+    t.workspace.improve([print(1)]);
+    await settled(t);
+    expect(remover.cut.mock.calls.map(([{ model }]) => model)).toEqual(['small', 'small', 'large']);
+    expect(t.views()[0]).toMatchObject({ status: 'ready', background: { improved: true } });
+  });
+
+  it('never saves the original background in place of a cutout that failed', async () => {
+    const t = await prepared([1]);
+    t.workspace.setBackground('#ffffff');
+    remover.cut.mockRejectedValue(new BackgroundError('failed'));
+    await t.workspace.prepare(SMALL);
+    await settled(t);
+    expect(t.views()[0]).toMatchObject({ status: 'needs_review', cutoutFailed: true });
+    await t.workspace.save(JPEG);
+    expect(t.deps.send).not.toHaveBeenCalled();
+    expect(t.views()[0]!.saveFailed).toBe(true);
+    t.workspace.keepBackground(print(1), true);
+    await t.workspace.save(JPEG);
+    expect(t.deps.send.mock.lastCall![1].details.background).toBeNull();
+  });
+
+  it('stops when the model cannot be loaded, and can be started again', async () => {
+    const t = await prepared([1, 2]);
+    t.workspace.setBackground('#ffffff');
+    remover.cut.mockRejectedValueOnce(new BackgroundError('unavailable'));
+    await t.workspace.prepare(SMALL);
+    await vi.waitFor(() => expect(t.workspace.getState().backgroundStopped).toBe(true));
+    await t.workspace.removeBackgrounds();
+    expect(t.workspace.getState().backgroundStopped).toBe(false);
+    expect(t.views().every((photo) => photo.cutout)).toBe(true);
+  });
+
+  it('gives the monthly allowance to the first photos and lets the user move it', async () => {
+    const t = await prepared([1, 2, 3], { account: free(8) });
+    t.workspace.setBackground('#ffffff');
+    await t.workspace.prepare(SMALL);
+    await settled(t);
+    const chosen = () => t.views().map((photo) => photo.background !== null);
+    expect(chosen()).toEqual([true, true, false]);
+    t.workspace.keepBackground(print(3), false);
+    expect(chosen()).toEqual([true, true, false]);
+    t.workspace.keepBackground(print(1), true);
+    t.workspace.keepBackground(print(3), false);
+    expect(chosen()).toEqual([false, true, true]);
+    // Photos added later get what is left, which is nothing.
+    await t.workspace.add([fileOf(4)]);
+    expect(chosen()).toEqual([false, true, true, false]);
+  });
+
+  it('brings back the background a photo was saved with, without counting it again', async () => {
+    const crop = { centreX: 1000, centreY: 1500, width: (1000 * 413) / 531, height: 1000, angle: 0 };
+    const stored = [
+      photoOf({ fingerprint: print(1), crop, background: { colour: '#ffffff', improved: false } }),
+      photoOf({ fingerprint: print(2), crop }),
+    ];
+    const t = await prepared([1, 2], { account: free(10) }, stored);
+    await t.workspace.prepare(SMALL);
+    await settled(t);
+    expect(t.views().map((photo) => photo.background?.colour)).toEqual(['#ffffff', undefined]);
+    expect(t.unsaved()).toBe(0);
+  });
+
+  it('saves transparent photos as PNG', async () => {
+    const t = await prepared([1]);
+    t.workspace.setBackground('transparent');
+    await t.workspace.prepare(SMALL);
+    await t.workspace.save(JPEG);
+    expect(t.deps.send.mock.lastCall![1].details.format).toBe('png');
   });
 });

@@ -8,6 +8,7 @@ import { DownloadLink } from '../batches/DownloadLink.tsx';
 import { REJECTION_TEXT } from '../uploads/rejections.ts';
 import { isIncluded, type PhotoView } from '../workspace/photo-view.ts';
 import { useWorkspace } from '../workspace/use-workspace.ts';
+import { BackgroundActions } from './BackgroundActions.tsx';
 import { finishedFile } from './photo-api.ts';
 import { warnings } from './photo-status.ts';
 import { PhotoPicture } from './PhotoPicture.tsx';
@@ -104,6 +105,7 @@ function PhotoCard({ batchId, photo, preset, onAdjust }: PhotoCardProps) {
       </p>
       <div className="text-sm">
         <PhotoStatus photo={photo} />
+        <BackgroundActions photo={photo} />
         <FinishedPhoto batchId={batchId} photo={photo} />
       </div>
     </li>

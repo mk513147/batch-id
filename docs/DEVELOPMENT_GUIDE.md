@@ -258,7 +258,7 @@ Batch ID has two parts that run at the same time, each in its own window. Open *
 | 1. API | `npm run dev:api` | `Ready on http://127.0.0.1:3001` |
 | 2. Website | `npm run dev:web` | `Local: http://localhost:5173/` |
 
-The first start of window 2 downloads the face models (about 6 MB).
+The first start of window 2 downloads the face and background models (about 225 MB).
 
 **Leave both windows open while you use Batch ID.** They look as if nothing is happening, but they are working. Closing one stops that part. Window 1 may suggest installing something called `cf`. Ignore that.
 

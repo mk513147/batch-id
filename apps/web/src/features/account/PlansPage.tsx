@@ -26,6 +26,9 @@ function planDetails(plan: Plan): [string, string][] {
   return [
     ['Photos per month', plan.maxImagesPerPeriod.toLocaleString()],
     ['Photos per batch', plan.maxImagesPerBatch.toLocaleString()],
+    ['New backgrounds', plan.maxBackgroundsPerPeriod === null ? 'All photos' : `${plan.maxBackgroundsPerPeriod} per month`],
+    ['Background colours', plan.fullBackgrounds ? 'Any, transparent' : 'White'],
+    ['Improved cutouts', plan.fullBackgrounds ? 'Yes' : 'No'],
     ['Largest photo', formatBytes(plan.maxFileBytes)],
     ['Storage per batch', formatBytes(plan.maxUploadBytes)],
     ['Photos kept for', formatDays(plan.retentionDays)],

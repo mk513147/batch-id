@@ -2,6 +2,7 @@ import type { Batch, Preset } from '@batch-id/contracts';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { useOutletContext } from 'react-router';
+import { BackgroundRemover } from '../../processing/background-remover.ts';
 import { PhotoProcessor } from '../../processing/photo-processor.ts';
 import { accountQuery } from '../account/account-api.ts';
 import { removeFinished, setSize } from '../photos/photo-api.ts';
@@ -31,6 +32,7 @@ export function useNewWorkspace(batchId: string): Workspace {
     const { queryKey } = batchQuery(batchId);
     return new Workspace({
       processor: new PhotoProcessor(),
+      remover: new BackgroundRemover(),
       getBatch: () => queryClient.getQueryData(queryKey)!,
       getAccount: () => queryClient.getQueryData(accountQuery.queryKey)!,
       updateBatch,

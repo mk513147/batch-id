@@ -38,6 +38,7 @@ async function save(options?: SaveOptions): Promise<Photo> {
   expect(res.status, res.text).toBe(200);
   return photoSchema.parse(res.body.data);
 }
+const WHITE = { colour: '#ffffff', improved: false };
 const refusal = async (options?: SaveOptions) => {
   const res = await put(options);
   return [res.status, res.body.error?.code];
@@ -325,5 +326,69 @@ describe('access', () => {
     expect(await refusal()).toEqual([409, 'BATCH_CLOSED']);
     expect((await user.agent.get(`/api/batches/${batchId}/photos/${id}/output`)).status).toBe(404);
     expect((await user.agent.delete(`/api/batches/${batchId}/photos/${id}/output`)).status).toBe(409);
+  });
+});
+
+describe('new backgrounds', () => {
+  const backgrounds = async () => (await user.agent.get('/api/account')).body.data.usage.backgrounds as number;
+  const allow = (perMonth: number | null, full = false) =>
+    sql(
+      `UPDATE app.plans SET max_backgrounds_per_period = $2, full_backgrounds = $3
+       WHERE id = (SELECT plan_id FROM app.subscriptions WHERE user_id = $1 AND ended_at IS NULL)`,
+      [user.id, perMonth, full],
+    );
+
+  it('counts each photo once, and only those with a new background', async () => {
+    const fingerprint = newFingerprint();
+    await save();
+    expect(await backgrounds()).toBe(0);
+    expect(await save({ fingerprint, details: { background: WHITE } })).toMatchObject({ background: WHITE });
+    await save({ fingerprint, details: { background: WHITE } });
+    expect(await backgrounds()).toBe(1);
+    // The original background comes back, but the photo stays counted.
+    expect(await save({ fingerprint })).toMatchObject({ background: null });
+    expect(await backgrounds()).toBe(1);
+  });
+
+  it('stops at the monthly limit, but not for photos counted before', async () => {
+    await setPlan(1e6);
+    await allow(1);
+    const fingerprint = newFingerprint();
+    await save({ fingerprint, details: { background: WHITE } });
+    expect(await refusal({ details: { background: WHITE } })).toEqual([409, 'BACKGROUND_LIMIT']);
+    await save({ fingerprint, details: { background: WHITE } });
+    await save();
+    expect(await usage()).toEqual({ used: 2, reserved: 0 });
+  });
+
+  it('does not exceed the limit when photos arrive at the same time', async () => {
+    await setPlan(1e6);
+    await allow(2);
+    const answers = await Promise.all(Array.from({ length: 5 }, () => put({ details: { background: WHITE } })));
+    expect(answers.map(({ status }) => status).toSorted()).toEqual([200, 200, 409, 409, 409]);
+    expect(await backgrounds()).toBe(2);
+    expect(await usage()).toEqual({ used: 2, reserved: 0 });
+  });
+
+  it('does not count a photo that was refused', async () => {
+    expect((await put({ content: finishedFile(400, 531), details: { background: WHITE } })).status).toBe(400);
+    expect(await backgrounds()).toBe(0);
+  });
+
+  it('keeps other colours and improved cutouts for paid plans', async () => {
+    const blue = { colour: '#3f7fd6', improved: false };
+    const improved = { ...WHITE, improved: true };
+    for (const background of [blue, improved]) {
+      expect(await refusal({ details: { background } })).toEqual([403, 'PLAN_NOT_AVAILABLE']);
+    }
+    await setPlan(1e6);
+    await allow(null, true);
+    for (const background of [blue, improved]) expect(await save({ details: { background } })).toMatchObject({ background });
+  });
+
+  it('accepts only real colours, and transparency only in PNG files', async () => {
+    for (const colour of ['white', '#fff', 'url(x)', 'transparent']) {
+      expect((await put({ details: { background: { colour, improved: false } } })).status, colour).toBe(400);
+    }
   });
 });

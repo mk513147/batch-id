@@ -1,4 +1,4 @@
-import type { Crop, Photo, Size } from '@batch-id/contracts';
+import type { Background, Crop, Photo, Size } from '@batch-id/contracts';
 import type { Database } from '../../db/client.ts';
 
 /** Identifies one photo. Always includes the owner. */
@@ -15,6 +15,7 @@ export const PHOTO_JSON = `jsonb_build_object(
     WHEN round((i.crop ->> 'height')::numeric) < p.height_px THEN ARRAY['low_resolution'] ELSE '{}' END,
   'size', CASE WHEN i.crop IS NOT NULL THEN jsonb_build_object('width', i.width_px, 'height', i.height_px) END,
   'crop', i.crop,
+  'background', i.background,
   'output', (
     SELECT jsonb_build_object('format', o.format, 'bytes', o.byte_size) FROM app.stored_objects o
     WHERE o.image_id = i.id AND o.delete_after IS NULL))`;
@@ -68,6 +69,8 @@ export type SaveProblem =
   | 'batch_too_large'
   | 'batch_limit'
   | 'period_limit'
+  | 'background_limit'
+  | 'background_not_allowed'
   | 'timed_out';
 
 type BeginSaveResult = { outcome: 'ok'; object_id: string; width: number; height: number } | { outcome: SaveProblem };
@@ -75,10 +78,10 @@ type BeginSaveResult = { outcome: 'ok'; object_id: string; width: number; height
 export async function beginSave(
   db: Database,
   { userId, batchId, fingerprint }: SaveRef,
-  file: { presetId: string; format: string; bytes: number; crc32: number; storageKey: string },
+  file: { presetId: string; format: string; bytes: number; crc32: number; storageKey: string; background: Background | null },
   deviceId: string | undefined,
 ): Promise<BeginSaveResult> {
-  const { rows } = await db.query<BeginSaveResult>('SELECT * FROM app.begin_save($1, $2, $3, $4, $5, $6, $7, $8, $9)', [
+  const { rows } = await db.query<BeginSaveResult>('SELECT * FROM app.begin_photo($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)', [
     userId,
     batchId,
     Buffer.from(fingerprint, 'hex'),
@@ -88,6 +91,7 @@ export async function beginSave(
     file.crc32,
     file.storageKey,
     deviceId,
+    file.background && JSON.stringify(file.background),
   ]);
   return rows[0]!;
 }
@@ -96,10 +100,10 @@ export async function finishSave(
   db: Database,
   { batchId, fingerprint }: SaveRef,
   objectId: string,
-  photo: { presetId: string; name: string; size: Size; crop: Crop; flags: readonly string[] },
+  photo: { presetId: string; name: string; size: Size; crop: Crop; flags: readonly string[]; background: Background | null },
 ): Promise<{ outcome: 'ok'; image_id: string } | { outcome: SaveProblem }> {
   const { rows } = await db.query<{ outcome: 'ok'; image_id: string } | { outcome: SaveProblem }>(
-    'SELECT * FROM app.finish_save($1, $2, $3, $4, $5, $6, $7, $8, $9)',
+    'SELECT * FROM app.finish_photo($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)',
     [
       batchId,
       Buffer.from(fingerprint, 'hex'),
@@ -110,6 +114,7 @@ export async function finishSave(
       photo.size.height,
       JSON.stringify(rounded(photo.crop)),
       photo.flags,
+      photo.background && JSON.stringify(photo.background),
     ],
   );
   return rows[0]!;

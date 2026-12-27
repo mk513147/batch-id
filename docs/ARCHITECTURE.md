@@ -72,6 +72,9 @@ Consequences:
 | 2026-12-26 | Sign in with Google, or with an account an administrator creates. Email later | No email provider yet. One setting brings email back |
 | 2026-12-26 | Free accounts used in one browser share one monthly allowance, recognised by a random ID in a cookie | Another Google account would otherwise give a new allowance. It costs nothing and collects nothing about the device. Limits by IP address would hit people who share a network, and fingerprinting would track people |
 | 2026-12-27 | Prices on the Plans page, but no payment in the application. Users write to us, and an administrator assigns the plan | Enough for the first customers. Online payment and plans that end by themselves come later |
+| 2026-12-27 | Backgrounds are replaced in the browser, with MODNet for every photo and BiRefNet lite only for photos the user picks | Originals still never leave the computer, and it costs nothing per photo. The large model gives better cutouts but is 192 MB and several times slower |
+| 2026-12-27 | The background models run on the processor, not the graphics card | On a tested Intel graphics card, MODNet gave cutouts with holes and no error |
+| 2026-12-27 | New backgrounds are part of the plans, without credits. Free has a small monthly number | They cost us almost nothing, so they are a reason to choose a paid plan, not something to meter |
 
 ## Photo analysis
 
@@ -85,6 +88,17 @@ For each photo, in a background thread of the browser (`apps/web/src/processing`
 6. **Make a preview** of up to 1280 pixels, for display only. It stays in the tab's memory.
 
 Rotation corrects the eye line only above 1 degree, and never when confidence is low. Photos are not enlarged: a crop with fewer pixels than the output is flagged.
+
+## New backgrounds
+
+Only if the user chooses one. Starts when all photos are cropped, and goes on while the user checks them:
+
+1. **Cut out the crop** in the size the model works with, about 512 pixels wide.
+2. **Find the person** with the model, in a worker of its own. One photo at a time, because the model uses several processor cores. This needs the `Cross-Origin-*` headers in `apps/web/public/_headers`; without them it still works, but slower.
+3. **Check the face.** If a part of its middle is missing, the photo is marked for a look. Other mistakes are not noticed.
+4. **When saving**, enlarge the result to the finished size, take the old background's colour out of soft edges such as hair, and put the new colour behind. Pixels that are fully the person are not changed.
+
+A new crop needs a new cutout, but a new colour does not. A photo whose cutout failed is never saved with its original background instead.
 
 ## Final photos
 

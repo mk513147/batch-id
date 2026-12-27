@@ -23,8 +23,11 @@ export function launch(name: string, options: LaunchOptions = {}): Promise<Brows
 
 /** Builds the page like the web app, and serves it with the web app's security policy. */
 export async function serve(name: string) {
-  const policy = /Content-Security-Policy: (.*)/
-    .exec(readFileSync(join(root, 'apps/web/public/_headers'), 'utf8'))![1]!;
+  const headers = Object.fromEntries(
+    [...readFileSync(join(root, 'apps/web/public/_headers'), 'utf8').matchAll(/^ {2}(Content-Security-Policy|Cross-Origin-\S+): (.*)$/gm)].map(
+      ([, header, value]) => [header!, value!.trim()],
+    ),
+  );
   const config: InlineConfig = {
     configFile: false,
     root: import.meta.dirname,
@@ -32,7 +35,7 @@ export async function serve(name: string) {
     worker: { format: 'es' },
     // One folder for each browser, so that several can be tested at the same time.
     build: { outDir: join(work, `page-${name}`), emptyOutDir: true },
-    preview: { host: '127.0.0.1', port: 0, headers: { 'Content-Security-Policy': policy } },
+    preview: { host: '127.0.0.1', port: 0, headers },
     plugins: [
       {
         name: 'test-files',

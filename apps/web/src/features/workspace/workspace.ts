@@ -1,4 +1,5 @@
 import {
+  backgroundsLeft,
   cropEditSchema,
   photosLeft,
   type Account,
@@ -6,14 +7,17 @@ import {
   type Crop,
   type Photo,
   type Preset,
+  TRANSPARENT,
 } from '@batch-id/contracts';
 import { ApiClientError, errorMessage, type ClientErrorCode } from '../../lib/api-client.ts';
+import { inputSize } from '../../processing/background-models.ts';
+import { BackgroundError, faceIn, isClear, type BackgroundRemover } from '../../processing/background-remover.ts';
 import { crc32 } from '../../processing/crc32.ts';
 import { PhotoError } from '../../processing/photo-file.ts';
 import type { PhotoProcessor } from '../../processing/photo-processor.ts';
 import { applyCrop } from './apply-crop.ts';
 import { FileError, openFile, sha256, type FileProblem, type OpenedFile, type OpenedPhoto } from './open-file.ts';
-import { planSave, viewPhotos, type LocalPhoto, type LocalWork, type PhotoFailure, type SaveChoices } from './photo-view.ts';
+import { backgroundOf, currentCutout, isSameCrop, planSave, viewPhotos, type Cutout, type LocalPhoto, type LocalWork, type PhotoFailure, type SaveChoices } from './photo-view.ts';
 import type { FinishedFile } from './save-api.ts';
 
 /** The processor limits how many photos are decoded at once. This keeps it supplied while others are sent. */
@@ -50,10 +54,15 @@ export interface WorkspaceState extends LocalWork {
   task: Task | null;
   /** Why the last task stopped early. */
   problem: string | null;
+  /** Whether the background remover could not be loaded. */
+  backgroundStopped: boolean;
+  /** Share of the large model downloaded, while it is. */
+  download: number | null;
 }
 
 export interface WorkspaceDependencies {
   processor: Pick<PhotoProcessor, 'load' | 'analyse' | 'render' | 'stop'>;
+  remover: Pick<BackgroundRemover, 'cut' | 'stop' | 'onProgress'>;
   /** The batch and account as last loaded. */
   getBatch: () => Batch;
   getAccount: () => Account;
@@ -67,7 +76,8 @@ export interface WorkspaceDependencies {
   refreshBatch: () => Promise<unknown>;
 }
 
-const EMPTY: WorkspaceState = { photos: [], order: [], preset: null, files: [], task: null, problem: null };
+const EMPTY: WorkspaceState = { photos: [], order: [], preset: null, files: [], task: null, problem: null, backgroundStopped: false, download: null };
+const NO_CUTOUT = { cutout: null, cutoutFailed: false };
 
 function pause(ms: number, signal: AbortSignal): Promise<void> {
   return new Promise((resolve) => {
@@ -97,9 +107,13 @@ export class Workspace {
   private running: AbortController | null = null;
   private adding = Promise.resolve();
   private draft = false;
+  /** The life in which backgrounds are being removed. */
+  private cutting: AbortSignal | null = null;
+  private readonly pending = new Map<string, { crop: Crop; improved: boolean; cutout: Promise<Cutout> }>();
 
   constructor(deps: WorkspaceDependencies) {
     this.deps = deps;
+    deps.remover.onProgress = (share) => this.update({ download: share < 1 ? share : null });
   }
 
   readonly subscribe = (listener: () => void) => {
@@ -122,7 +136,9 @@ export class Workspace {
     this.running = null;
     this.adding = Promise.resolve();
     this.draft = false;
+    this.pending.clear();
     this.deps.processor.stop();
+    this.deps.remover.stop();
     for (const photo of this.state.photos) release(photo);
     this.update(EMPTY);
   }
@@ -192,12 +208,27 @@ export class Workspace {
     }
 
     const fresh = [...added.values()].map(
-      (photo): LocalPhoto => ({ ...photo, prepared: null, failure: null, reviewed: false, skipped: false, saveFailed: false }),
+      (photo): LocalPhoto => {
+        const saved = batch.photos.find((existing) => existing.fingerprint === photo.fingerprint && existing.output);
+        return {
+          ...photo,
+          ...NO_CUTOUT,
+          prepared: null,
+          failure: null,
+          reviewed: false,
+          skipped: false,
+          saveFailed: false,
+          // As it was saved, like the crop.
+          keepsBackground: saved !== undefined && saved.background === null && this.background() !== null,
+          improved: saved?.background?.improved ?? false,
+        };
+      },
     );
     this.update({
       photos: [...this.state.photos.filter((photo) => !added.has(photo.fingerprint)), ...fresh],
       order: [...new Set([...this.state.order, ...stored, ...added.keys()])],
     });
+    this.shareAllowance();
     this.patchFile(key, { status: 'added', kind: opened.kind, added: [...added.keys()], rejected });
   }
 
@@ -216,7 +247,7 @@ export class Workspace {
     if (this.running) return;
     if (this.preset()?.id !== preset.id) {
       for (const photo of this.state.photos) release(photo);
-      const forgotten = { prepared: null, failure: null, reviewed: false, saveFailed: false };
+      const forgotten = { prepared: null, failure: null, reviewed: false, saveFailed: false, ...NO_CUTOUT };
       this.update({ photos: this.state.photos.map((photo) => ({ ...photo, ...forgotten })) });
     }
     this.update({ preset });
@@ -244,6 +275,137 @@ export class Workspace {
         this.patchPhoto(photo.fingerprint, { failure: failureOf(error) });
       }
     });
+    void this.removeBackgrounds();
+  }
+
+  private background = () => backgroundOf(this.deps.getBatch(), this.state);
+
+  /** Gives all photos this background, or with null their original ones. */
+  setBackground(colour: string | null) {
+    const isNew = this.background() === null;
+    this.update({
+      background: colour,
+      backgroundStopped: false,
+      photos: isNew ? this.state.photos.map((photo) => ({ ...photo, keepsBackground: false })) : this.state.photos,
+    });
+    this.shareAllowance();
+    void this.removeBackgrounds();
+  }
+
+  /** Whether a new background for this photo has been counted before, so it is free. */
+  private isCounted = (fingerprint: string) =>
+    this.deps.getBatch().photos.some((photo) => photo.fingerprint === fingerprint && photo.background !== null);
+
+  /** How many more photos of this batch can get a new background. */
+  backgroundsLeft(): number {
+    const planned =
+      this.background() === null
+        ? 0
+        : this.state.photos.filter((photo) => !photo.keepsBackground && !photo.skipped && !photo.failure && !this.isCounted(photo.fingerprint)).length;
+    return backgroundsLeft(this.deps.getAccount()) - planned;
+  }
+
+  /** With a monthly limit, the first photos get the new background and the others keep theirs. */
+  private shareAllowance() {
+    let surplus = -this.backgroundsLeft();
+    if (!(surplus > 0)) return;
+    const photos = this.state.photos.toReversed().map((photo) => {
+      if (surplus <= 0 || photo.keepsBackground || photo.skipped || photo.failure || this.isCounted(photo.fingerprint)) return photo;
+      surplus--;
+      return { ...photo, keepsBackground: true };
+    });
+    this.update({ photos: photos.toReversed() });
+  }
+
+  /** Lets one photo keep its original background, or gives it the new one after all. */
+  keepBackground(fingerprint: string, keep: boolean) {
+    if (!keep && !this.isCounted(fingerprint) && this.backgroundsLeft() <= 0) return;
+    this.patchPhoto(fingerprint, { keepsBackground: keep, saveFailed: false });
+    void this.removeBackgrounds();
+  }
+
+  /** Cuts these photos out again with the large model. */
+  improve(fingerprints: string[]) {
+    const chosen = new Set(fingerprints);
+    this.update({
+      backgroundStopped: false,
+      photos: this.state.photos.map((photo) =>
+        chosen.has(photo.fingerprint) ? { ...photo, improved: true, cutoutFailed: false, saveFailed: false } : photo,
+      ),
+    });
+    void this.removeBackgrounds();
+  }
+
+  /** Goes through all photos that need a cutout, while the user does something else. */
+  async removeBackgrounds(): Promise<void> {
+    const { signal } = this.life;
+    if (this.cutting === signal || this.background() === null) return;
+    this.cutting = signal;
+    this.update({ backgroundStopped: false });
+    const needsCutout = (photo: LocalPhoto) =>
+      photo.prepared && !photo.keepsBackground && !photo.skipped && !photo.cutoutFailed && !currentCutout(photo);
+    try {
+      while (!signal.aborted && this.background() !== null) {
+        const waiting = this.state.photos.filter(needsCutout);
+        // The user is waiting for those they asked for.
+        const photo = waiting.find(({ improved }) => improved) ?? waiting[0];
+        if (!photo) break;
+        try {
+          await this.cutoutOf(photo.fingerprint);
+        } catch (error) {
+          if (signal.aborted) return;
+          if (error instanceof BackgroundError && error.reason === 'unavailable') {
+            this.update({ backgroundStopped: true, download: null });
+            return;
+          }
+          this.patchPhoto(photo.fingerprint, { cutoutFailed: true, reviewed: false });
+        }
+      }
+    } finally {
+      if (this.cutting === signal) this.cutting = null;
+    }
+  }
+
+  /** The cutout for the current crop of a photo. Makes it if necessary, but never twice at the same time. */
+  private cutoutOf(fingerprint: string): Promise<Cutout> {
+    const photo = this.photo(fingerprint)!;
+    const current = currentCutout(photo);
+    if (current) return Promise.resolve(current);
+    const { improved } = photo;
+    const { crop } = photo.prepared!;
+    const running = this.pending.get(fingerprint);
+    if (running && running.improved === improved && isSameCrop(running.crop, crop)) return running.cutout;
+    const entry = { crop, improved, cutout: this.makeCutout(photo) };
+    this.pending.set(fingerprint, entry);
+    const forget = () => {
+      if (this.pending.get(fingerprint) === entry) this.pending.delete(fingerprint);
+    };
+    entry.cutout.then(forget, forget);
+    return entry.cutout;
+  }
+
+  private async makeCutout(photo: LocalPhoto): Promise<Cutout> {
+    const { signal } = this.life;
+    const { fingerprint, improved } = photo;
+    const { crop, face } = photo.prepared!;
+    const model = improved ? 'large' : 'small';
+    const output = { ...inputSize(model, crop.width / crop.height), dpi: 300, format: 'png' } as const;
+    const input = await this.deps.processor.render(await photo.read(), crop, output, signal);
+    signal.throwIfAborted();
+    const { mask, preview, faceKept } = await this.deps.remover.cut({ model, photo: input, face: face && faceIn(crop, face) });
+    signal.throwIfAborted();
+    const cutout: Cutout = { crop, improved, mask, preview: URL.createObjectURL(preview), clear: isClear(faceKept) };
+    const now = this.photo(fingerprint);
+    if (now?.prepared && currentCutout({ ...now, cutout })) {
+      if (now.cutout) URL.revokeObjectURL(now.cutout.preview);
+      const view = viewPhotos(this.deps.getBatch(), this.state).find((existing) => existing.fingerprint === fingerprint);
+      // Checked before there was a cutout to check. A saved photo was accepted as it is.
+      this.patchPhoto(fingerprint, { cutout, cutoutFailed: false, ...(!cutout.clear && !view?.saved && { reviewed: false }) });
+    } else {
+      // The crop has changed meanwhile, or the photo is gone.
+      URL.revokeObjectURL(cutout.preview);
+    }
+    return cutout;
   }
 
   /** The size of the photos shown, which the server may not know yet. */
@@ -267,7 +429,9 @@ export class Workspace {
   }
 
   /** Makes the finished photos and sends them, a few at a time. */
-  async save(choices: SaveChoices): Promise<void> {
+  async save({ enlarge, ...chosen }: SaveChoices): Promise<void> {
+    // JPEG files cannot be transparent.
+    const choices: SaveChoices = { enlarge, format: this.background() === TRANSPARENT ? 'png' : chosen.format };
     const preset = this.preset();
     if (this.running || !preset) return;
     const wanted = new Set(planSave(viewPhotos(this.deps.getBatch(), this.state), choices).toSave.map((photo) => photo.fingerprint));
@@ -282,9 +446,17 @@ export class Workspace {
       this.patchPhoto(photo.fingerprint, { saveFailed: false });
       try {
         const { width, height, dpi } = preset;
-        const file = await this.deps.processor.render(await photo.read(), crop, { width, height, dpi, format: choices.format }, signal);
+        const current = () => viewPhotos(this.deps.getBatch(), this.state).find((existing) => existing.fingerprint === photo.fingerprint);
+        const background = current()?.background ?? null;
+        const output = {
+          width,
+          height,
+          dpi,
+          format: choices.format,
+          ...(background && { background: { mask: (await this.cutoutOf(photo.fingerprint)).mask, colour: background.colour } }),
+        };
+        const file = await this.deps.processor.render(await photo.read(), crop, output, signal);
         const content = new Uint8Array<ArrayBuffer>(await file.arrayBuffer());
-        const view = viewPhotos(this.deps.getBatch(), this.state).find((existing) => existing.fingerprint === photo.fingerprint);
         const finished: FinishedFile = {
           file,
           sha256: await sha256(content),
@@ -295,7 +467,8 @@ export class Workspace {
             crc32: crc32(content),
             size,
             crop: cropEditSchema.parse(crop),
-            flags: view?.flags ?? flags,
+            flags: current()?.flags ?? flags,
+            background,
           },
         };
         const saved = await this.withRetries(() => this.deps.send(photo.fingerprint, finished, signal), signal);
@@ -304,6 +477,7 @@ export class Workspace {
       } catch (error) {
         if (signal.aborted) return;
         if (error instanceof ApiClientError && !ONE_PHOTO.has(error.code)) throw error;
+        if (error instanceof BackgroundError && error.reason === 'unavailable') throw error;
         this.patchPhoto(photo.fingerprint, { saveFailed: true });
       }
     });
@@ -340,7 +514,9 @@ export class Workspace {
         problem =
           error instanceof PhotoError
             ? 'The face finder could not be started. Check your connection and try again.'
-            : errorMessage(error);
+            : error instanceof BackgroundError
+              ? 'The background remover could not be started. Check your connection and try again.'
+              : errorMessage(error);
       }
       controller.abort();
     }
@@ -403,9 +579,11 @@ export class Workspace {
       photos: this.state.photos.map((photo) => {
         const { prepared } = photo;
         if (photo.fingerprint === fingerprint || !prepared?.face) return photo;
-        return { ...photo, saveFailed: false, prepared: { ...prepared, crop: applyCrop(from, { ...prepared, ...prepared.face }) } };
+        const crop = applyCrop(from, { ...prepared, ...prepared.face });
+        return { ...photo, saveFailed: false, cutoutFailed: false, prepared: { ...prepared, crop } };
       }),
     });
+    void this.removeBackgrounds();
   }
 
   /** Leaves a photo out, and takes its finished version out of the batch. */
@@ -421,6 +599,9 @@ export class Workspace {
 
   bringBack(fingerprint: string) {
     this.patchPhoto(fingerprint, { skipped: false });
+    // Its place in the monthly allowance may have been taken.
+    this.shareAllowance();
+    void this.removeBackgrounds();
   }
 
   private photo = (fingerprint: string) => this.state.photos.find((photo) => photo.fingerprint === fingerprint);
@@ -431,7 +612,11 @@ export class Workspace {
     others: Partial<LocalPhoto> = {},
   ) {
     const prepared = this.photo(fingerprint)?.prepared;
-    if (prepared) this.patchPhoto(fingerprint, { ...others, saveFailed: false, prepared: change(prepared) });
+    if (!prepared) return;
+    const changed = change(prepared);
+    const moved = !isSameCrop(changed.crop, prepared.crop);
+    this.patchPhoto(fingerprint, { ...others, saveFailed: false, prepared: changed, ...(moved && { cutoutFailed: false }) });
+    void this.removeBackgrounds();
   }
 
   private patchPhoto(fingerprint: string, change: Partial<LocalPhoto>) {
@@ -448,8 +633,9 @@ export class Workspace {
   }
 }
 
-/** Frees the memory of a preview. */
-function release({ prepared }: LocalPhoto) {
+/** Frees the memory of the previews. */
+function release({ prepared, cutout }: LocalPhoto) {
+  if (cutout) URL.revokeObjectURL(cutout.preview);
   if (prepared) URL.revokeObjectURL(prepared.preview);
 }
 

@@ -48,6 +48,17 @@ Known weaknesses:
 - **Crown:** estimated from the eyes and chin, so tall hair or a hat can reach the top edge.
 - **The thresholds were chosen with the same photos** that measure them, so expect somewhat worse results on others. The set has few phone selfies and is not balanced by skin tone or age. Test with your own typical photos before release.
 
+### New backgrounds
+
+`background.test.ts` replaces the backgrounds of a few photos with the real models. It takes about two minutes. To run only it: `npm run test:processing -- background`. Measured on 2026-12-27 on a computer with 4 processor threads (Core i5-6200U):
+
+| | Small model | Large model |
+|---|---|---|
+| Good cutouts of 12 difficult finished photos, judged by eye | 11 | 12 |
+| Time per photo | 2 to 3 seconds | 9 to 10 seconds |
+
+The photo that the small model got wrong was marked for a look, and none of the 8 good ones tested. This is a small sample, chosen by hand.
+
 ### Comparison with the reference
 
 The processing code was ported from a Python program, which has since been removed. What that program found in the same photos is kept in `tests/fixtures/dataset/expected.json`, and the tests compare every browser with it. If you improve the processing on purpose and results move away from this file, check the changed photos by eye first, then update the file.

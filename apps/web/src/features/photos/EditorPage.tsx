@@ -14,6 +14,8 @@ import { FilePicker } from '../uploads/FilePicker.tsx';
 import { REJECTION_TEXT } from '../uploads/rejections.ts';
 import { isSameCrop, type PhotoView, type Prepared } from '../workspace/photo-view.ts';
 import { useWorkspace } from '../workspace/use-workspace.ts';
+import { BackgroundActions } from './BackgroundActions.tsx';
+import { CutoutImage } from './PhotoImage.tsx';
 import { nearestQuarter, tiltFrom, zoomScale } from './crop-controls.ts';
 import { CropStage } from './CropStage.tsx';
 import { Filmstrip } from './Filmstrip.tsx';
@@ -259,6 +261,19 @@ function Editor({ photo, prepared, preset }: EditorProps) {
             Turn right
           </Button>
         </div>
+        {photo.background && (
+          <div className="flex items-center gap-4">
+            <div className="relative w-24 shrink-0 bg-mist" style={{ aspectRatio: aspect }}>
+              {photo.cutout && !changed && (
+                <CutoutImage src={photo.cutout.preview} alt="With the new background" colour={photo.background.colour} />
+              )}
+            </div>
+            <p className="text-sm text-pretty text-graphite">
+              {photo.cutout && !changed ? 'With the new background.' : photo.cutoutFailed ? 'The background could not be removed.' : 'The new background follows after your changes.'}
+            </p>
+          </div>
+        )}
+        <BackgroundActions photo={photo} />
         <Toggle checked={showGuide} onChange={setShowGuide}>
           Show face guide
         </Toggle>

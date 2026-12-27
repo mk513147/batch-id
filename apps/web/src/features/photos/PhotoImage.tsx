@@ -1,6 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useState, type CSSProperties } from 'react';
 import type { Crop, Size } from '@batch-id/contracts';
+import { backgroundStyle } from './backgrounds.ts';
 import { accountQuery } from '../account/account-api.ts';
 
 /**
@@ -40,6 +41,11 @@ export function PhotoImage({ src, alt, size, crop }: PhotoImageProps) {
       style={placeInFrame(size, crop)}
     />
   );
+}
+
+/** A person cut out of a photo, in front of a new background. */
+export function CutoutImage({ src, alt, colour }: { src: string; alt: string; colour: string }) {
+  return <img src={src} alt={alt} draggable={false} className="absolute inset-0 size-full select-none" style={backgroundStyle(colour)} />;
 }
 
 /** A finished photo from the server, filling its frame. */

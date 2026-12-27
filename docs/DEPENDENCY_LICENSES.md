@@ -11,6 +11,7 @@ Direct dependencies, checked on 2026-12-24 against npm. `npm audit` reported no 
 | @tanstack/react-query | 5.108.9 | MIT | Loading and caching API data in the web app |
 | @fontsource-variable/hanken-grotesk | 5.3.0 | OFL-1.1 | The typeface, served with the web app and never from a font service |
 | @litertjs/core | 2.6.0 | Apache-2.0 | Running the face models in the browser. Served with the web app |
+| onnxruntime-web | 1.31.1 | MIT | Running the background models in the browser. Served with the web app |
 | jose | 6.3.1 | MIT | Checking session token signatures |
 | express | 5.3.0 | MIT | API framework |
 | helmet | 9.0.0 | MIT | Security headers |
@@ -58,6 +59,13 @@ Downloaded by `scripts/models.mjs`, which the build runs, from Google's `litert-
 |---|---|---|
 | MediaPipe BlazeFace, full range | Apache-2.0 | Finding faces |
 | MediaPipe Face Mesh V2, from the Face Landmarker bundle | Apache-2.0 | Eyes, chin and head angles |
+
+The background models come from Hugging Face too, are checked the same way, and are served from the app's own address:
+
+| Model | Licence | Purpose |
+|---|---|---|
+| MODNet (`Xenova/modnet`) | Apache-2.0 | Cutting out people |
+| BiRefNet lite, 512 pixels (`studioludens/birefnet-lite-512`) | MIT | Cutting out people more carefully |
 
 The bundle's expression model is not kept. Neither model identifies people. Google's own MediaPipe package is not used: it sends usage data to Google with no documented way to turn that off.
 

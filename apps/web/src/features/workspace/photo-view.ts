@@ -1,8 +1,19 @@
-import { hasEnoughPixels, type Batch, type Crop, type OutputFormat, type PhotoFlag, type Preset, type Size } from '@batch-id/contracts';
+import { hasEnoughPixels, type Background, type Batch, type Crop, type OutputFormat, type PhotoFlag, type Preset, type Size } from '@batch-id/contracts';
 import type { Face } from '../../processing/faces.ts';
 import type { FileProblem, OpenedPhoto } from './open-file.ts';
 
 export type PhotoFailure = FileProblem | 'failed';
+
+/** A person without the background, as found in one crop. */
+export interface Cutout {
+  crop: Crop;
+  improved: boolean;
+  mask: Blob;
+  /** Address of a small transparent picture in this tab's memory. */
+  preview: string;
+  /** False if a part of the face is missing. */
+  clear: boolean;
+}
 
 /** What was found in an original, and what the user has made of it. */
 export interface Prepared {
@@ -25,6 +36,12 @@ export interface LocalPhoto extends OpenedPhoto {
   skipped: boolean;
   /** Whether its finished photo could not be made. */
   saveFailed: boolean;
+  /** Whether this photo keeps its original background when the others get a new one. */
+  keepsBackground: boolean;
+  /** Whether the user asked for the more careful cutout. */
+  improved: boolean;
+  cutout: Cutout | null;
+  cutoutFailed: boolean;
 }
 
 /** A photo as the pages show it: its original in this tab, its finished version on the server, or both. */
@@ -40,6 +57,11 @@ export interface PhotoView {
   /** Including `low_resolution`. */
   flags: PhotoFlag[];
   edited: boolean;
+  /** The background that saving gives this photo. Null: its original one. */
+  background: Background | null;
+  /** Null while it is still to be made for this crop. */
+  cutout: Cutout | null;
+  cutoutFailed: boolean;
   /** The finished version on the server, which can be older than the crop shown. */
   finished: { photoId: string; format: OutputFormat; bytes: number } | null;
   /** Whether the finished version matches what is shown. */
@@ -55,9 +77,23 @@ export interface LocalWork {
   order: readonly string[];
   /** The size chosen in this tab. The server learns it when photos are saved. */
   preset: Preset | null;
+  /** The new background of the batch. Null: the original ones. Undefined: not chosen in this tab. */
+  background?: string | null | undefined;
 }
 
-export function viewPhotos(batch: Batch, { photos, order, preset }: LocalWork): PhotoView[] {
+/** The background of the batch: what was chosen in this tab, or else what photos were saved with. */
+export const backgroundOf = (batch: Batch, { background }: Pick<LocalWork, 'background'>): string | null =>
+  background !== undefined ? background : (batch.photos.find((photo) => photo.output && photo.background)?.background?.colour ?? null);
+
+const isSameBackground = (a: Background | null, b: Background | null) => a?.colour === b?.colour && a?.improved === b?.improved;
+
+/** The cutout, if it was made for what is shown now. */
+export const currentCutout = ({ prepared, cutout, improved }: LocalPhoto): Cutout | null =>
+  prepared && cutout && cutout.improved === improved && isSameCrop(cutout.crop, prepared.crop) ? cutout : null;
+
+export function viewPhotos(batch: Batch, work: LocalWork): PhotoView[] {
+  const { photos, order, preset } = work;
+  const colour = backgroundOf(batch, work);
   const local = new Map(photos.map((photo) => [photo.fingerprint, photo]));
   const stored = new Map(batch.photos.map((photo) => [photo.fingerprint, photo]));
   const size = preset ?? batch.preset;
@@ -69,8 +105,12 @@ export function viewPhotos(batch: Batch, { photos, order, preset }: LocalWork): 
     const prepared = mine?.prepared ?? null;
     const flags = prepared ? [...prepared.flags] : [];
     if (prepared && size && !hasEnoughPixels(prepared.crop, size)) flags.push('low_resolution');
+    const background = mine ? (colour && !mine.keepsBackground ? { colour, improved: mine.improved } : null) : (theirs!.background ?? null);
+    const cutout = mine && background ? currentCutout(mine) : null;
+    const cutoutFailed = Boolean(mine?.cutoutFailed && background);
+    if (cutoutFailed || cutout?.clear === false) flags.push('unclear_background');
     const isCurrent =
-      !mine || (prepared && theirs?.crop && size?.id === batch.preset?.id && isSameCrop(prepared.crop, theirs.crop));
+      !mine || (prepared && theirs?.crop && size?.id === batch.preset?.id && isSameCrop(prepared.crop, theirs.crop) && isSameBackground(background, theirs.background));
     return {
       fingerprint,
       name: mine?.name ?? theirs!.name,
@@ -80,6 +120,9 @@ export function viewPhotos(batch: Batch, { photos, order, preset }: LocalWork): 
       prepared,
       flags,
       edited: prepared !== null && !isSameCrop(prepared.crop, prepared.autoCrop),
+      background,
+      cutout,
+      cutoutFailed,
       finished,
       saved: finished !== null && Boolean(isCurrent),
     };
@@ -95,6 +138,10 @@ function localStatus({ prepared, failure, reviewed, skipped }: LocalPhoto, flags
 
 /** Photos that can be saved now. */
 export const isIncluded = (photo: PhotoView) => photo.prepared !== null && (photo.status === 'ready' || photo.status === 'needs_review');
+
+/** Whether the background of this photo is still to be removed. */
+export const needsCutout = (photo: PhotoView) =>
+  isIncluded(photo) && photo.background !== null && !photo.cutout && !photo.cutoutFailed;
 
 export interface SaveChoices {
   format: OutputFormat;

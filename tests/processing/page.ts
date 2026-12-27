@@ -1,5 +1,7 @@
 /** Runs in the browser. Gives the tests access to the web app's photo processing. */
 import type { Crop } from '@batch-id/contracts';
+import { inputSize, type CutoutModel } from '../../apps/web/src/processing/background-models.ts';
+import { BackgroundRemover, faceIn, isClear } from '../../apps/web/src/processing/background-remover.ts';
 import { PhotoError } from '../../apps/web/src/processing/photo-file.ts';
 import { PhotoProcessor, type PhotoWorker } from '../../apps/web/src/processing/photo-processor.ts';
 import { process, type RenderRequest, type Request } from '../../apps/web/src/processing/process.ts';
@@ -50,6 +52,8 @@ const pixelsOf = async (photo: Blob) => {
   return context.getImageData(0, 0, bitmap.width, bitmap.height);
 };
 
+const remover = new BackgroundRemover();
+
 const page = {
   usesWorkers,
   async analyse(path: string, area?: Crop) {
@@ -80,6 +84,41 @@ const page = {
     const bytes = new Uint8Array(await photo.arrayBuffer());
     const { width, height, data } = pixels;
     return { type: photo.type, width, height, corner: [...data.slice(0, 3)], start: [...bytes.slice(0, 80)], difference };
+  },
+  /**
+   * Replaces the background. Returns the four corners of the finished photo, how much of the middle of the face is
+   * unchanged, and how much of the photo the person fills.
+   */
+  async replace(path: string, model: CutoutModel, colour: string) {
+    const file = await get(path);
+    const { crop, face } = await processor.analyse(file, RULES);
+    const input = await processor.render(file, crop, { ...inputSize(model, crop.width / crop.height), dpi: 300, format: 'png' });
+    const start = performance.now();
+    const cut = await remover.cut({ model, photo: input, face: faceIn(crop, face!) });
+    const seconds = (performance.now() - start) / 1000;
+    const original = await pixelsOf(await processor.render(file, crop, OUTPUT));
+    const photo = await processor.render(file, crop, { ...OUTPUT, background: { mask: cut.mask, colour } });
+    const { data, width, height } = await pixelsOf(photo);
+    const mask = await pixelsOf(cut.mask);
+    const at = (x: number, y: number) => [...data.slice((y * width + x) * 4, (y * width + x) * 4 + 4)];
+    let same = 0;
+    for (let y = 0; y < 60; y++) {
+      for (let x = 0; x < 60; x++) {
+        const i = ((Math.round(height * 0.5) + y - 30) * width + Math.round(width / 2) + x - 30) * 4;
+        if ([0, 1, 2].every((c) => data[i + c] === original.data[i + c])) same++;
+      }
+    }
+    return {
+      seconds,
+      type: cut.preview.type,
+      size: [width, height],
+      corners: [at(2, 2), at(width - 3, 2)],
+      faceKept: cut.faceKept,
+      clear: isClear(cut.faceKept),
+      sameFace: same / 3600,
+      person: mask.data.reduce((sum, value, i) => sum + (i % 4 === 0 ? value : 0), 0) / 255 / (mask.width * mask.height),
+      severalCores: crossOriginIsolated,
+    };
   },
   async archive(path: string) {
     const { photos, rejected } = await openArchive(await get(path), { maxFileBytes: 25e6, maxTotalBytes: 1e9 });

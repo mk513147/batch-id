@@ -6,10 +6,13 @@ import { confirm } from '../../lib/confirm.ts';
 import { formatDateTime, formatPhotos } from '../../lib/format.ts';
 import { accountQuery } from '../account/account-api.ts';
 import { DeleteBatchButton } from '../batches/DeleteBatchButton.tsx';
+import { BackgroundPicker } from '../photos/BackgroundPicker.tsx';
+import { BackgroundProgress } from '../photos/BackgroundProgress.tsx';
+import { backgroundName } from '../photos/backgrounds.ts';
 import { ExportPanel } from '../photos/ExportPanel.tsx';
 import { PhotoGrid } from '../photos/PhotoGrid.tsx';
 import { SizeForm } from '../photos/SizeForm.tsx';
-import { unsavedPhotos } from '../workspace/photo-view.ts';
+import { backgroundOf, unsavedPhotos } from '../workspace/photo-view.ts';
 import { useWorkspace } from '../workspace/use-workspace.ts';
 import { FileList } from './FileList.tsx';
 import { FilePicker } from './FilePicker.tsx';
@@ -54,7 +57,9 @@ function AddPhotos() {
               submitLabel={`Prepare ${formatPhotos(photos.length)}`}
               note={checking ? 'Wait until all files have been checked.' : 'This happens on your computer. You can still add photos and change the size later.'}
               disabled={checking}
-            />
+            >
+              <BackgroundPicker />
+            </SizeForm>
           )}
           {state.problem && <Problem text={state.problem} />}
           {photos.length > 0 && <DeleteBatchButton batchId={batch.id} />}
@@ -108,6 +113,7 @@ function YourPhotos() {
           <Button onClick={() => void workspace.prepare(preset)}>Prepare {formatPhotos(waiting)}</Button>
         </div>
       )}
+      <BackgroundProgress />
       {/* On wide screens the photos fill the left, next to what can be done with them. */}
       <div className="grid gap-x-10 gap-y-8 lg:grid-cols-12 lg:grid-rows-[auto_1fr]">
         <div className="min-w-0 empty:hidden lg:col-span-4 lg:col-start-9">
@@ -117,6 +123,14 @@ function YourPhotos() {
           <PhotoGrid />
         </div>
         <div className="min-w-0 lg:col-span-4 lg:col-start-9 lg:row-start-2">
+          {photos.some((photo) => photo.prepared) && (
+            <details className="disclosure border-t border-line">
+              <summary>Change the background: {backgroundName(backgroundOf(batch, state))}</summary>
+              <div className="pb-5">
+                <BackgroundPicker />
+              </div>
+            </details>
+          )}
           <details className="disclosure border-t border-line">
             <summary>Change the photo size: {preset?.name}</summary>
             <div className="pb-5">

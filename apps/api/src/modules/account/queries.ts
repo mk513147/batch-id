@@ -9,6 +9,7 @@ const PLAN_JSON = `jsonb_build_object(
   'maxFileBytes', p.max_file_bytes, 'maxUploadBytes', p.max_upload_bytes,
   'maxUnzippedBytes', p.max_unzipped_bytes, 'retentionDays', p.retention_days,
   'outputFormats', to_jsonb(p.output_formats), 'selfService', p.is_self_service,
+  'maxBackgroundsPerPeriod', p.max_backgrounds_per_period, 'fullBackgrounds', p.full_backgrounds,
   'prices', jsonb_build_object(
     'inr', jsonb_build_object('month', p.inr_per_month, 'year', p.inr_per_year),
     'usd', jsonb_build_object('month', p.usd_per_month, 'year', p.usd_per_year)))`;
@@ -26,7 +27,8 @@ export async function getAccount({ db, userId, hasPassword, deviceId }: Authenti
        app.current_period()::text AS "periodStart",
        (app.current_period() + interval '1 month')::date::text AS "periodEnd",
        coalesce(r.used, 0) AS used, coalesce(r.reserved, 0) AS reserved,
-       app.used_by_others(u.id, $2) AS "usedByOthers"
+       app.used_by_others(u.id, $2) AS "usedByOthers",
+       app.backgrounds_used(u.id, $2) AS backgrounds
      FROM app.users u
      JOIN app.subscriptions s ON s.user_id = u.id AND s.ended_at IS NULL
      JOIN app.plans p ON p.id = s.plan_id

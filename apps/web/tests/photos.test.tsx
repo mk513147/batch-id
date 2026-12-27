@@ -4,9 +4,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { toPixels } from '../src/features/photos/CustomSizeForm.tsx';
 import { formatPhotos } from '../src/lib/format.ts';
 import { PhotoError } from '../src/processing/photo-file.ts';
-import { analysed, processing, resetProcessing } from './fake-processor.ts';
+import { analysed, processing, remover, resetProcessing } from './fake-processor.ts';
 import { account, answer, batchOf, choose, click, fileOf, photoOf, plan, PRESETS, printOf, renderAt, saveReplies, stubApi, stubPreviews, type, type Reply } from './support.tsx';
 
+vi.mock('../src/processing/background-remover.ts', async (original) => ({ ...(await original<object>()), ...(await import('./fake-processor.ts')).fakeRemoverModule }));
 vi.mock('../src/processing/photo-processor.ts', async () => (await import('./fake-processor.ts')).fakeModule);
 
 const FRAME_HEIGHT = 500;
@@ -475,5 +476,37 @@ describe('photo sizes', () => {
 
   it('converts lengths to pixels', () => {
     expect([toPixels(35, 'mm', 300), toPixels(2, 'in', 300), toPixels(413, 'px', 300)]).toEqual([413, 600, 413]);
+  });
+});
+
+describe('new backgrounds', () => {
+  const chooseBackground = async (name: string) => {
+    fireEvent.click(await screen.findByText(/^Change the background/));
+    fireEvent.click(await screen.findByRole('radio', { name }));
+  };
+
+  it('offers white on the Free plan, and lets a photo keep its own', async () => {
+    await prepare([1, 2]);
+    await chooseBackground('White');
+    expect((await screen.findByRole<HTMLInputElement>('radio', { name: 'Blue' })).disabled).toBe(true);
+    await waitFor(() => expect(screen.queryByText(/^Removing backgrounds/)).toBeNull());
+    expect(remover.cut).toHaveBeenCalledTimes(2);
+    expect(screen.getAllByRole('link', { name: 'Improve cutout (paid plans)' })).toHaveLength(2);
+    fireEvent.click(screen.getByRole('button', { name: 'Keep the original background of 1.png' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove the background of 1.png' }));
+    expect(await screen.findByRole('button', { name: 'Keep the original background of 1.png' })).toBeTruthy();
+  });
+
+  it('asks before downloading the larger model, then improves the marked photo', async () => {
+    remover.cut.mockImplementationOnce(async () => ({ mask: new Blob(['m']), preview: new Blob(['p']), faceKept: 0.2 }));
+    const paid = plan('basic', { maxBackgroundsPerPeriod: null, fullBackgrounds: true, outputFormats: ['jpeg', 'png'] });
+    await prepare([1, 2], { 'GET /api/account': { data: { ...account, plan: paid } } });
+    await chooseBackground('Blue');
+    expect(await screen.findByText('Check: A part of the person may be missing')).toBeTruthy();
+    fireEvent.click(await screen.findByRole('button', { name: 'Improve 1 photo' }));
+    expect(remover.cut).toHaveBeenCalledTimes(2);
+    fireEvent.click(await screen.findByRole('button', { name: 'Download and improve' }));
+    await waitFor(() => expect(remover.cut.mock.lastCall![0].model).toBe('large'));
+    await waitFor(() => expect(screen.queryByText(/may be missing/)).toBeNull());
   });
 });

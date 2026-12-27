@@ -1,6 +1,6 @@
 import type { Preset } from '@batch-id/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Button, TextButton } from '../../components/Button.tsx';
 import { ErrorNotice } from '../../components/ErrorNotice.tsx';
 import { Loading } from '../../components/Loading.tsx';
@@ -17,10 +17,12 @@ interface SizeFormProps {
   /** Explains the consequences of submitting. */
   note: string;
   disabled?: boolean;
+  /** More to choose, above the button. */
+  children?: ReactNode;
 }
 
 /** Chooses the photo size of a whole batch. */
-export function SizeForm({ current, isChange = false, onChoose, submitLabel, note, disabled = false }: SizeFormProps) {
+export function SizeForm({ current, isChange = false, onChoose, submitLabel, note, disabled = false, children }: SizeFormProps) {
   const queryClient = useQueryClient();
   const { data: presets, error } = useQuery(presetsQuery);
   const [chosen, setChosen] = useState(current?.id);
@@ -67,6 +69,7 @@ export function SizeForm({ current, isChange = false, onChoose, submitLabel, not
           </div>
           <p className="mt-2 text-graphite">Check the size and rules with whoever asked for the photos.</p>
         </div>
+        {children}
         <Button type="submit" className="w-full" disabled={disabled || (isChange && preset.id === current?.id)}>
           {submitLabel}
         </Button>

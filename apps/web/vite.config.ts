@@ -46,6 +46,8 @@ export default defineConfig({
     port: 5173,
     strictPort: true,
     // The browser only ever talks to one origin, so the API needs no CORS headers.
+    // As in public/_headers: with both, the background remover can use several processor cores.
+    headers: { 'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Embedder-Policy': 'require-corp' },
     proxy: { '/api': 'http://127.0.0.1:3001' },
   },
 });

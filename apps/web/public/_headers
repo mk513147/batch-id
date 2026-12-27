@@ -7,6 +7,7 @@
   Permissions-Policy: camera=(), microphone=(), geolocation=()
   Strict-Transport-Security: max-age=31536000
   Cross-Origin-Opener-Policy: same-origin
+  Cross-Origin-Embedder-Policy: require-corp
 
 # No long caching for /assets, although their names change with their content: right after a deployment a file can be
 # missing for a moment, and browsers would keep that answer too. By default they ask each time if a file has changed.

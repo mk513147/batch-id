@@ -11,11 +11,23 @@ export const photoFlagSchema = z.enum([
   'excessive_tilt',
   'turned_away',
   'tight_framing',
+  'unclear_background',
 ]);
 export type PhotoFlag = z.infer<typeof photoFlagSchema>;
 
 export const outputFormatSchema = z.enum(['jpeg', 'png']);
 export type OutputFormat = z.infer<typeof outputFormatSchema>;
+
+/** What replaces the background of a photo. */
+export const WHITE = '#ffffff';
+export const TRANSPARENT = 'transparent';
+export const backgroundSchema = z.object({
+  /** Like #ffffff, or `transparent`, which only PNG files can be. */
+  colour: z.string().regex(/^(#[0-9a-f]{6}|transparent)$/),
+  /** Whether the person was cut out with the larger, more careful model. */
+  improved: z.boolean(),
+});
+export type Background = z.infer<typeof backgroundSchema>;
 
 export const photoSchema = z.object({
   id: z.uuid(),
@@ -29,6 +41,8 @@ export const photoSchema = z.object({
   size: z.object({ width: z.number().int(), height: z.number().int() }).nullable(),
   /** Null after the size of the batch has changed. */
   crop: cropSchema.nullable(),
+  /** Null: the original background. */
+  background: backgroundSchema.nullable(),
   /** The finished photo. Null when it was taken out, or made in another size. */
   output: z.object({ format: outputFormatSchema, bytes: z.number().int() }).nullable(),
 });
@@ -78,7 +92,8 @@ export type NewPreset = z.infer<typeof newPresetSchema>;
 export const fingerprintSchema = z.string().regex(/^[0-9a-f]{64}$/);
 
 /** What the browser says about a finished photo. Its file is checked against the size and format. */
-export const finishedPhotoSchema = z.object({
+export const finishedPhotoSchema = z
+  .object({
   /** Name of the original file. */
   name: z.string().min(1).max(500),
   presetId: z.uuid(),
@@ -89,7 +104,12 @@ export const finishedPhotoSchema = z.object({
   size: z.object({ width: z.number().int().min(1).max(100_000), height: z.number().int().min(1).max(100_000) }),
   crop: cropEditSchema,
   flags: z.array(photoFlagSchema).max(photoFlagSchema.options.length),
-});
+  background: backgroundSchema.nullable().default(null),
+  })
+  .refine(({ background, format }) => background?.colour !== TRANSPARENT || format === 'png', {
+    path: ['format'],
+    message: 'Only PNG files can be transparent.',
+  });
 export type FinishedPhoto = z.infer<typeof finishedPhotoSchema>;
 
 /** Finished photos are sent as the raw file, with this content type and these headers. */

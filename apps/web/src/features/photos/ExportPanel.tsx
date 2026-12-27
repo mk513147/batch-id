@@ -1,4 +1,4 @@
-import { MAX_DOWNLOAD_BYTES, type OutputFormat } from '@batch-id/contracts';
+import { MAX_DOWNLOAD_BYTES, TRANSPARENT, type OutputFormat } from '@batch-id/contracts';
 import { useSuspenseQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Button, buttonClass } from '../../components/Button.tsx';
@@ -7,7 +7,7 @@ import { Toggle } from '../../components/Toggle.tsx';
 import { accountQuery } from '../account/account-api.ts';
 import { formatPhotos as photosText } from '../../lib/format.ts';
 import { DownloadLink } from '../batches/DownloadLink.tsx';
-import { isIncluded, planSave } from '../workspace/photo-view.ts';
+import { backgroundOf, isIncluded, needsCutout, planSave } from '../workspace/photo-view.ts';
 import { useWorkspace } from '../workspace/use-workspace.ts';
 import { batchDownload } from './photo-api.ts';
 
@@ -18,10 +18,12 @@ const FORMAT_TEXT: Record<OutputFormat, string> = {
 
 /** Saves the finished photos, then offers them for download. */
 export function ExportPanel() {
-  const { batch, workspace, photos, preset } = useWorkspace();
+  const { batch, workspace, state, photos, preset } = useWorkspace();
   const { outputFormats } = useSuspenseQuery(accountQuery).data.plan;
-  const [format, setFormat] = useState<OutputFormat>(outputFormats[0] ?? 'jpeg');
+  const [chosenFormat, setFormat] = useState<OutputFormat>(outputFormats[0] ?? 'jpeg');
   const [enlarge, setEnlarge] = useState(false);
+  const transparent = backgroundOf(batch, state) === TRANSPARENT;
+  const format = transparent ? 'png' : chosenFormat;
 
   const finished = photos.filter((photo) => photo.finished);
   const hasOriginals = photos.some(isIncluded);
@@ -40,7 +42,8 @@ export function ExportPanel() {
           it.
         </p>
       )}
-      {hasOriginals && outputFormats.length > 1 && (
+      {hasOriginals && transparent && <p>Saved as PNG files, because JPEG files cannot be transparent.</p>}
+      {hasOriginals && !transparent && outputFormats.length > 1 && (
         <label className="block">
           <span className="block font-semibold">File format</span>
           <select className="field mt-2" value={format} onChange={(event) => setFormat(event.target.value as OutputFormat)}>
@@ -59,6 +62,7 @@ export function ExportPanel() {
         </Toggle>
       )}
       {unchecked > 0 && <p className="font-medium text-amber-800">{photosText(unchecked)} not checked yet. The crop shown will be used.</p>}
+      {toSave.some(needsCutout) && <p>Saving waits for the backgrounds still to be removed.</p>}
       {toSave.length > 0 ? (
         <Button className="w-full" onClick={() => void workspace.save({ format, enlarge })}>
           Save {photosText(toSave.length)}

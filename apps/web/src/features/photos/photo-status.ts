@@ -12,10 +12,11 @@ const FLAG_TEXT: Record<PhotoFlag, string> = {
   excessive_tilt: 'Head strongly tilted',
   turned_away: 'Not facing the camera',
   tight_framing: 'Too little space around the head',
+  unclear_background: 'A part of the person may be missing',
 };
 
 /** What a person should look at. A photo they have already checked keeps only the warning about its pixels. */
-export function warnings({ status, flags }: PhotoView): string[] {
+export function warnings({ status, flags, cutoutFailed }: PhotoView): string[] {
   if (status === 'ready') return flags.includes('low_resolution') ? [TOO_FEW_PIXELS] : [];
-  return status === 'needs_review' ? flags.map((flag) => FLAG_TEXT[flag]) : [];
+  return status === 'needs_review' ? flags.map((flag) => (cutoutFailed && flag === 'unclear_background' ? 'The background could not be removed' : FLAG_TEXT[flag])) : [];
 }

@@ -31,7 +31,7 @@ Branch on `code`, never on `message`. `issues` appears only with `VALIDATION_FAI
 | `ADMIN_ONLY`, `NOT_MANAGED`, `USER_PROTECTED`, `ACCOUNT_SUSPENDED` | 403 |
 | `ACCOUNT_EXISTS` | 409 |
 | `PLAN_NOT_AVAILABLE` | 403, or 400 when an administrator names an unknown plan |
-| `BATCH_CLOSED`, `BATCH_NOT_READY`, `BATCH_LIMIT`, `MONTH_LIMIT` | 409 |
+| `BATCH_CLOSED`, `BATCH_NOT_READY`, `BATCH_LIMIT`, `MONTH_LIMIT`, `BACKGROUND_LIMIT` | 409 |
 | `INVALID_PHOTO` | 400 |
 | `RATE_LIMITED` | 429 |
 | `NOT_FOUND` | 404 |
@@ -50,7 +50,7 @@ Photos are prepared in the browser, which saves finished ones in an `open` batch
 | `GET /api/health/live` | The API is running |
 | `GET /api/health/ready` | The API can reach the database; otherwise 503 |
 | `GET /api/plans` | Available plans, with their limits and prices |
-| `GET /api/account` | Email, plan, this month's usage, whether the user is an administrator and whether they have a password. `usage.usedByOthers` counts photos that other accounts took from the free allowance shared in this browser. Requires a session |
+| `GET /api/account` | Email, plan, this month's usage, whether the user is an administrator and whether they have a password. `usage.usedByOthers` counts photos that other accounts took from the free allowance shared in this browser. `usage.backgrounds` counts photos with a new background, including theirs. Requires a session |
 | `PUT /api/account/plan` | Choose a self-service plan: `{ planId }`. Requires a session |
 | `GET /api/auth/options` | What the sign-in pages can offer: `{ emailEnabled, contactUrl }` |
 | `POST /api/auth/google` | Returns `{ url }`, the address of Google's sign-in page for the browser to open |
@@ -102,7 +102,7 @@ Sessions are HttpOnly cookies. Except for sign-out, `/api/auth` requests are lim
 |---|---|
 | `Content-Type` | `application/octet-stream` |
 | `X-Content-SHA256` | SHA-256 of the finished file, in hex |
-| `X-Photo-Details` | URI-encoded JSON: `{ name, presetId, format, crc32, size, crop, flags }`. `crc32` is of the finished file, `size` of the original |
+| `X-Photo-Details` | URI-encoded JSON: `{ name, presetId, format, crc32, size, crop, flags, background }`. `background` is null for the original one, or `{ colour, improved }`, with a colour like `#ffffff` or `transparent` (only PNG). `crc32` is of the finished file, `size` of the original |
 
 - **Checks:** the file must really have the format and the exact pixel size of the batch's photo size, and the plan must allow it. Otherwise nothing is stored or charged.
 - **Counting:** a photo counts towards the month when it is first saved. Saving the same fingerprint again in the same batch replaces it and is free.
@@ -118,6 +118,7 @@ Sessions are HttpOnly cookies. Except for sign-out, `/api/auth` requests are lim
 | `fingerprint` | SHA-256 of the original. The web app uses it to recognise the photo when it is chosen again |
 | `crop` | `{ centreX, centreY, width, height, angle }`, in pixels of the original. The API keeps it inside the photo. Null after the size of the batch has changed |
 | `output` | `{ format, bytes }` of the finished photo, or null |
-| `flags` | `no_face`, `multiple_faces`, `low_confidence`, `blurry`, `low_resolution`, `excessive_tilt`, `turned_away` and `tight_framing` |
+| `background` | `{ colour, improved }`, or null for the original one. `improved`: cut out with the large model |
+| `flags` | `no_face`, `multiple_faces`, `low_confidence`, `blurry`, `low_resolution`, `excessive_tilt`, `turned_away`, `tight_framing` and `unclear_background` |
 
 `low_resolution` is calculated from the crop. The other flags come from the browser and describe the original.

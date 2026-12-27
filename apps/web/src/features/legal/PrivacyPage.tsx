@@ -43,12 +43,12 @@ export function PrivacyPage() {
           <Section id="photos" title="Your photos">
             <List>
               <li>
-                <strong>Originals stay on your computer.</strong> Your browser finds the faces and crops the photos. Originals are never
+                <strong>Originals stay on your computer.</strong> Your browser finds the faces, crops the photos and replaces backgrounds. Originals are never
                 sent to us.
               </li>
               <li>
                 <strong>Finished photos are stored when you save them.</strong> With each one we keep its file name, the size of the
-                original, the crop, any warnings, and a fingerprint that recognises the original when you choose it again. The
+                original, the crop, the new background, any warnings, and a fingerprint that recognises the original when you choose it again. The
                 fingerprint cannot be turned back into a photo.
               </li>
               <li>

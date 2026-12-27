@@ -45,6 +45,11 @@ export function DashboardPage() {
               {usage.used} of {plan.maxImagesPerPeriod} used
               {usage.reserved > 0 && `, ${usage.reserved} being saved`}
             </p>
+            {plan.maxBackgroundsPerPeriod !== null && (
+              <p className="mt-1">
+                {Math.min(usage.backgrounds, plan.maxBackgroundsPerPeriod)} of {plan.maxBackgroundsPerPeriod} new backgrounds used
+              </p>
+            )}
             {usage.usedByOthers > 0 && (
               <p className="mt-2 max-w-prose text-pretty">
                 {usage.usedByOthers} more used by other {plan.name} accounts in this browser. They share one allowance with yours.

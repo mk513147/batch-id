@@ -1,6 +1,8 @@
 /** Makes the finished photo. */
-import type { Crop, OutputFormat, Size } from '@batch-id/contracts';
+import { TRANSPARENT, type Crop, type Size } from '@batch-id/contracts';
 import { crc32 } from './crc32.ts';
+import { cutOut, fill } from './cutout.ts';
+import type { OutputOptions } from './process.ts';
 
 const MARGIN = 4;
 /** Shrinking a crop at least this much hides the slight softening of the much faster canvas. */
@@ -10,12 +12,17 @@ const STEPS = 1024;
 export async function renderPhoto(
   photo: ImageBitmap | OffscreenCanvas,
   crop: Crop,
-  { dpi, format, ...size }: Size & { dpi: number; format: OutputFormat },
+  { dpi, format, background, ...size }: OutputOptions,
 ): Promise<Blob> {
   const straight = straighten(photo, crop, size);
 
   const output = new OffscreenCanvas(size.width, size.height);
-  output.getContext('2d')!.putImageData(resize(straight, size), 0, 0);
+  const finished = resize(straight, size);
+  if (background) {
+    await cutOut(finished, background.mask);
+    if (background.colour !== TRANSPARENT) fill(finished, background.colour);
+  }
+  output.getContext('2d')!.putImageData(finished, 0, 0);
   // Chrome halves the colour resolution of JPEG files below quality 1.
   const blob = await output.convertToBlob({ type: `image/${format}`, quality: 1 });
   const content = new Uint8Array(await blob.arrayBuffer());

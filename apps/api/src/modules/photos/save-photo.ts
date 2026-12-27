@@ -31,6 +31,8 @@ const PROBLEMS: Record<SaveProblem, () => AppError> = {
   batch_too_large: () => new AppError(413, 'PAYLOAD_TOO_LARGE', 'This batch has reached the storage limit of your plan.'),
   batch_limit: () => new AppError(409, 'BATCH_LIMIT', 'Your plan does not allow more photos in one batch.'),
   period_limit: () => new AppError(409, 'MONTH_LIMIT', 'You have no photos left this month.'),
+  background_limit: () => new AppError(409, 'BACKGROUND_LIMIT', 'You have no background removals left this month.'),
+  background_not_allowed: () => new AppError(403, 'PLAN_NOT_AVAILABLE', 'Your plan does not include this background.'),
   timed_out: () => unavailable(),
 };
 const unavailable = (cause?: unknown) =>

@@ -14,6 +14,10 @@ export const planSchema = z.object({
   maxUnzippedBytes: z.number().int(),
   retentionDays: z.number().int(),
   outputFormats: z.array(outputFormatSchema),
+  /** Photos per month whose background can be replaced. Null: all of them. */
+  maxBackgroundsPerPeriod: z.number().int().nullable(),
+  /** Whether backgrounds can be other than white, and cutouts improved. */
+  fullBackgrounds: z.boolean(),
   /** Whether users can choose this plan themselves. */
   selfService: z.boolean(),
   prices: z.object({ inr: pricesSchema, usd: pricesSchema }),
@@ -37,6 +41,8 @@ export const accountSchema = z.object({
     reserved: z.number().int(),
     /** Taken by other accounts from the free allowance that all of them share in this browser. */
     usedByOthers: z.number().int(),
+    /** Photos with a new background, with those of the other accounts. */
+    backgrounds: z.number().int(),
   }),
 });
 export type Account = z.infer<typeof accountSchema>;
@@ -44,5 +50,9 @@ export type Account = z.infer<typeof accountSchema>;
 /** Photos the user can still save this month. Below zero after a change to a smaller plan. */
 export const photosLeft = ({ plan, usage }: Pick<Account, 'plan' | 'usage'>): number =>
   plan.maxImagesPerPeriod - usage.used - usage.reserved - usage.usedByOthers;
+
+/** Photos whose background can still be replaced this month. */
+export const backgroundsLeft = ({ plan, usage }: Pick<Account, 'plan' | 'usage'>): number =>
+  plan.maxBackgroundsPerPeriod === null ? Infinity : Math.max(0, plan.maxBackgroundsPerPeriod - usage.backgrounds);
 
 export const choosePlanInputSchema = z.object({ planId: z.string().min(1).max(50) });

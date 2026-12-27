@@ -1,6 +1,7 @@
 import { fitCrop, type PhotoFlag } from '@batch-id/contracts';
 import { vi } from 'vitest';
 import type { CropRules } from '../src/processing/analysis.ts';
+import type { BackgroundRemover } from '../src/processing/background-remover.ts';
 import type { PhotoProcessor } from '../src/processing/photo-processor.ts';
 import type { Analysed } from '../src/processing/process.ts';
 
@@ -28,12 +29,25 @@ export const processing = {
   stop: vi.fn(),
 };
 
+/** Stands in for the background models. */
+export const remover = { cut: vi.fn<BackgroundRemover['cut']>(), stop: vi.fn(), onProgress: () => undefined };
+
 export function resetProcessing() {
-  for (const mock of Object.values(processing)) mock.mockReset();
+  for (const mock of [...Object.values(processing), remover.cut, remover.stop]) mock.mockReset();
+  remover.cut.mockImplementation(async () => ({ mask: new Blob(['mask']), preview: new Blob(['cutout']), faceKept: 1 }));
   processing.load.mockImplementation(async () => undefined);
   processing.analyse.mockImplementation(async (_file, rules) => analysed(rules));
   processing.render.mockImplementation(async (_file, _crop, { format }) => new Blob([`finished ${format}`]));
 }
+
+/** For vi.mock, in place of the module with the real background remover. */
+export const fakeRemoverModule = {
+  BackgroundRemover: class {
+    cut = remover.cut;
+    stop = remover.stop;
+    onProgress = remover.onProgress;
+  },
+};
 
 /** For vi.mock, in place of the module with the real processor. */
 export const fakeModule = {

@@ -6,11 +6,11 @@ import { CropMarks } from '../../components/CropMarks.tsx';
 import { Icon, type IconName } from '../../components/Icon.tsx';
 import { Spinner } from '../../components/Spinner.tsx';
 import { errorMessage } from '../../lib/api-client.ts';
-import { isSameCrop, type PhotoView, type Prepared } from '../workspace/photo-view.ts';
+import { isSameCrop, needsCutout, type PhotoView, type Prepared } from '../workspace/photo-view.ts';
 import { useWorkspace } from '../workspace/use-workspace.ts';
 import { nearestQuarter, tiltFrom, zoomScale } from './crop-controls.ts';
 import { Guide } from './CropStage.tsx';
-import { PhotoImage } from './PhotoImage.tsx';
+import { CutoutImage, PhotoImage } from './PhotoImage.tsx';
 
 /** A mouse that moves less than this has clicked. */
 const DRAG_FROM_PIXELS = 4;
@@ -127,7 +127,16 @@ export function QuickAdjust({ batchId, photo, prepared, preset, onAdjust }: Quic
       >
         <CropMarks snap />
         <div className="@container-size relative overflow-hidden bg-mist" style={{ aspectRatio: aspect }}>
-          <PhotoImage src={prepared.preview} alt="" size={size} crop={crop} />
+          {photo.cutout && photo.background && !changing && isSameCrop(photo.cutout.crop, crop) ? (
+            <CutoutImage src={photo.cutout.preview} alt="" colour={photo.background.colour} />
+          ) : (
+            <PhotoImage src={prepared.preview} alt="" size={size} crop={crop} />
+          )}
+          {needsCutout(photo) && !changing && (
+            <span className="absolute right-2 bottom-2 grid size-7 place-items-center rounded-full bg-white" title="Background still to be removed">
+              <Spinner className="size-4" />
+            </span>
+          )}
           {changing && <Guide preset={preset} />}
         </div>
         {photo.status === 'needs_review' && (

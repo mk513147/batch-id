@@ -140,8 +140,20 @@ it('adjusts a photo in the grid without opening it', async () => {
   expect(await place()).toBe(before);
 });
 
+it('replaces backgrounds on this computer while photos are checked', async () => {
+  await page.getByText('Change the background: Original').click();
+  await page.getByText('White', { exact: true }).click();
+  await see(/Removing backgrounds: \d photos? left/);
+  await expect.poll(() => page.locator('li img[src^="blob:"][style*="background"]').count(), { timeout: 50_000 }).toBe(2);
+  expect(await page.getByRole('radio', { name: 'Blue' }).isDisabled()).toBe(true);
+  // Only one of the two keeps the new background.
+  await button(/^Keep the original background of 010d/).click();
+  await expect.poll(() => page.locator('li img[src^="blob:"][style*="background"]').count()).toBe(1);
+  if (process.env.SCREENSHOTS) await page.screenshot({ path: `${process.env.SCREENSHOTS}/batch.png`, fullPage: true });
+});
+
 it('asks before unsaved photos are lost', async () => {
-  await link('Plans').click();
+  await page.getByRole('link', { name: 'Plans', exact: true }).click();
   await button('Stay here').click();
   expect(new URL(page.url()).pathname).toBe(batchPath);
 });
@@ -157,7 +169,7 @@ it('saves the finished photos in spite of a lost connection, and charges each on
   await context.setOffline(false);
   await see('2 photos ready to download.', 40_000);
   const account = await context.request.get(`${ORIGIN}/api/account`);
-  expect(((await account.json()) as { data: { usage: object } }).data.usage).toMatchObject({ used: 2, reserved: 0 });
+  expect(((await account.json()) as { data: { usage: object } }).data.usage).toMatchObject({ used: 2, reserved: 0, backgrounds: 1 });
 });
 
 it('downloads the finished photos, one by one and together', async () => {
@@ -181,6 +193,9 @@ it('downloads the finished photos, one by one and together', async () => {
   for (const entry of await listEntries(archive)) contents.push(`${entry.path} ${await describePhoto(await readEntry(archive, entry))}`);
   expect(contents.toSorted()).toEqual(['010d9a7f0d2e0622.jpg jpeg 413 531 300', '2c4657c4bdff9441.jpg jpeg 413 531 300']);
   expect(await describePhoto(readFileSync(photo.path))).toBe('jpeg 413 531 300');
+  const { data } = await sharp(photo.path).raw().toBuffer({ resolveWithObject: true });
+  // The top left corner is white now.
+  for (const value of data.subarray(0, 3)) expect(value).toBeGreaterThan(250);
 });
 
 it('opens a saved photo with its crop when the original is chosen again after a reload', async () => {

@@ -24,6 +24,7 @@ export const errorCodeSchema = z.enum([
   'BATCH_NOT_READY',
   'BATCH_LIMIT',
   'MONTH_LIMIT',
+  'BACKGROUND_LIMIT',
   'INVALID_PHOTO',
   'TOO_MANY_PRESETS',
   'NOT_FOUND',

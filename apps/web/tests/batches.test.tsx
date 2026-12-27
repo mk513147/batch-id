@@ -5,6 +5,7 @@ import { formatTimeLeft } from '../src/lib/format.ts';
 import { watchForInstallOffer } from '../src/features/pwa/install.ts';
 import { account, answer, batchOf, click, photoOf, PRESETS, renderAt, signedOut, stubApi, type } from './support.tsx';
 
+vi.mock('../src/processing/background-remover.ts', async (original) => ({ ...(await original<object>()), ...(await import('./fake-processor.ts')).fakeRemoverModule }));
 vi.mock('../src/processing/photo-processor.ts', async () => (await import('./fake-processor.ts')).fakeModule);
 
 afterEach(() => {

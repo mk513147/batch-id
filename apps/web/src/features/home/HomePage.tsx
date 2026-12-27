@@ -8,7 +8,7 @@ const STEPS = [
   { title: 'Add', text: 'Drop in single photos or a ZIP file. JPEG, PNG and WebP all work.', colour: 'bg-sky' },
   {
     title: 'Check',
-    text: 'Every face is found, straightened and cropped for you. Photos that need a second look are marked, with the reason.',
+    text: 'Every face is found, straightened and cropped for you. The background can turn white too. Photos that need a second look are marked, with the reason.',
     colour: 'bg-butter',
   },
   { title: 'Download', text: 'Get each photo at the exact size you chose, one by one or all together as a ZIP file.', colour: 'bg-blush' },

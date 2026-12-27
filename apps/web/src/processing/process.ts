@@ -15,11 +15,18 @@ export interface AnalyseRequest {
   area?: Crop | undefined;
 }
 
+export type OutputOptions = Size & {
+  dpi: number;
+  format: OutputFormat;
+  /** The mask from the background remover for the same crop, and a colour like #ffffff or `transparent`. */
+  background?: { mask: Blob; colour: string } | undefined;
+};
+
 export interface RenderRequest {
   name: 'render';
   file: Blob;
   crop: Crop;
-  output: Size & { dpi: number; format: OutputFormat };
+  output: OutputOptions;
 }
 
 export type Request = { name: 'load' } | AnalyseRequest | RenderRequest;

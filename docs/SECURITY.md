@@ -35,7 +35,7 @@
 - ZIP limits are checked before unpacking: total unpacked size, number of files (2,000) and size of the file list (1 MB). Nested archives are never opened.
 - Photos are decoded only in the browser, only as JPEG, PNG or WebP, and only up to 65 megapixels. The size is checked before decoding.
 - Face positions stay in the browser tab. They are never sent, stored or logged.
-- Face models are served from the app's own address and contact no other server. Models are pinned by checksum.
+- Face and background models are served from the app's own address and contact no other server. Models are pinned by checksum.
 - Saving photos is rate limited for each user.
 - Account requests are rate limited by IP address and by email. Cloudflare's counters are approximate.
 - User IDs come only from the verified session, never from the request.
@@ -50,6 +50,7 @@ Known limits:
 - The shared free allowance stops people from simply signing in with another Google account. Someone who clears their cookies or uses a private window, another browser or another computer still gets a new allowance.
 - After signing out, a copied access token stays valid until it expires, by default within an hour.
 - The browser chooses a photo's fingerprint, so a dishonest user can replace one saved photo with another for free. The plan's limit of photos per batch still holds.
+- The browser says whether a photo has a new background. A dishonest user of the Free plan can hide it and exceed that limit, which costs us nothing.
 - The API reads the start of a finished file, not the picture. Its owner could store a damaged photo, which only they can open.
 - `SUPABASE_SECRET_KEY` has full access to the Supabase project. Keep it in `.env` locally and in Workers secrets in production, never in the web app.
 
