@@ -30,6 +30,7 @@ export default defineConfig({
         // Only the application itself is cached. There are no rules for /api, so photographs and account
         // data always come from the network and are never kept by the service worker.
         globPatterns: ['**/*.{js,css,html}', '**/hanken-grotesk-latin-wght-normal-*.woff2'],
+        globIgnores: ['**/404.html'],
         navigateFallback: '/index.html',
         navigateFallbackDenylist: [/^\/api\//],
         cleanupOutdatedCaches: true,
