@@ -42,7 +42,7 @@ export function createApp(deps: AppDependencies): Express {
   const verify = createTokenVerifier(env.SUPABASE_URL);
   const requireSession = createSessionReader({ auth, cookies, verify });
   const requireCurrentSession = createCurrentSessionReader({ cookies, verify });
-  const authenticated = createAuthenticated(requireSession, useDatabase);
+  const authenticated = createAuthenticated(requireSession, cookies, useDatabase);
 
   const app = express();
   app.use(requestContext(logger));
@@ -56,12 +56,20 @@ export function createApp(deps: AppDependencies): Express {
   app.use(express.json({ limit: '100kb' }));
 
   app.use('/api/health', healthRoutes(useDatabase));
-  app.use('/api/auth', authRoutes({ auth, cookies, requireSession, limiter: authLimiter, logger, webOrigin: env.WEB_ORIGIN }));
+  const options = {
+    emailEnabled: env.EMAIL_ENABLED === 'on',
+    contactUrl: env.CONTACT_URL || null,
+    operatorName: env.OPERATOR_NAME || null,
+  };
+  app.use(
+    '/api/auth',
+    authRoutes({ auth, cookies, requireSession, limiter: authLimiter, logger, webOrigin: env.WEB_ORIGIN, options }),
+  );
   app.use('/api/plans', planRoutes(useDatabase));
   app.use('/api/account', accountRoutes(authenticated));
-  app.use('/api/admin', adminRoutes(authenticated, logger));
+  app.use('/api/admin', adminRoutes(authenticated, auth, logger));
   app.use('/api/presets', presetRoutes(authenticated));
-  app.use('/api/batches/:batchId/photos', photoRoutes({ authenticated, requireCurrentSession, useDatabase, storage, limiter: uploadLimiter, uploadBody, sendBody, logger }));
+  app.use('/api/batches/:batchId/photos', photoRoutes({ authenticated, requireCurrentSession, cookies, useDatabase, storage, limiter: uploadLimiter, uploadBody, sendBody, logger }));
   app.use(
     '/api/batches',
     batchRoutes({

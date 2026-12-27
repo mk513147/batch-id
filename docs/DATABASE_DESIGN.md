@@ -16,10 +16,10 @@ The schema is defined by the files in `db/migrations`. All tables are in the `ap
 | Table | Purpose |
 |---|---|
 | `plans` | Limits, retention and output formats |
-| `users` | One row per Supabase Auth user, with the same ID. `is_admin` opens the admin page and is set only from the command line |
+| `users` | One row per Supabase Auth user, with the same ID. `is_admin` opens the admin page and is set only from the command line. `is_managed` marks accounts created by an administrator |
 | `subscriptions` | Plan history. At most one active row per user |
 | `usage_records` | Photos used and reserved per user and calendar month (UTC) |
-| `quota_reservations` | Quota held for one photo while it is being saved, and what was charged |
+| `quota_reservations` | Quota held for one photo while it is being saved, and what was charged. `device_id` is the random ID of the browser, kept only for accounts that share the free allowance |
 | `upload_batches` | Lifecycle and `expires_at`, fixed at creation |
 | `images` | One row per saved photo: name, checksum of the original, size, flags and crop |
 | `stored_objects` | One row per finished photo in storage, so each deletion is confirmed and retried. It is in use while `delete_after` is null |
@@ -35,7 +35,10 @@ Composite foreign keys such as `(batch_id, user_id)` stop a row from pointing at
 |---|---|
 | `ensure_user` | Creates or updates a user, with the default plan |
 | `set_plan` | The only way to change a plan. Payment integration would call it with a new `source` |
-| `reserve_quota` | Checks both limits and holds quota for one photo |
+| `add_managed_user` | Records an account that an administrator created in Supabase |
+| `shares_allowance` | Whether an account shares the free allowance of its browser: it is on the default plan and no administrator created it |
+| `used_by_others` | Photos other accounts took from the allowance shared in a browser this month |
+| `reserve_quota` | Checks the batch and month limits, and the shared free allowance, and holds quota for one photo |
 | `settle_quota` | Charges accepted photos and returns the rest |
 | `release_expired_quota` | Returns quota held by abandoned saves |
 | `set_size` | Sets the photo size of an open batch and removes finished photos of another size |

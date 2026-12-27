@@ -2,7 +2,7 @@ import { useMutation } from '@tanstack/react-query';
 import { Navigate } from 'react-router';
 import { AuthForm } from './AuthForm.tsx';
 import { setPassword } from './auth-api.ts';
-import { EmailLink } from './EmailLink.tsx';
+import { SignInCode } from './SignInCode.tsx';
 import { NewPasswordField } from './fields.tsx';
 
 export function ResetPasswordPage() {
@@ -10,7 +10,7 @@ export function ResetPasswordPage() {
   if (mutation.isSuccess) return <Navigate to="/dashboard" replace />;
 
   return (
-    <EmailLink flow="recovery" fallback={{ text: 'Request a new link', to: '/forgot-password' }}>
+    <SignInCode flow="recovery" fallback={{ text: 'Request a new link', to: '/forgot-password' }}>
       <h1 className="text-title font-bold">Set a new password</h1>
       <AuthForm
         submitLabel="Save password"
@@ -21,6 +21,6 @@ export function ResetPasswordPage() {
       >
         <NewPasswordField label="New password" />
       </AuthForm>
-    </EmailLink>
+    </SignInCode>
   );
 }

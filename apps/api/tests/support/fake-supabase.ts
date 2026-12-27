@@ -3,11 +3,15 @@ import { createServer, type IncomingMessage } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { exportJWK, generateKeyPair, SignJWT, type CryptoKey } from 'jose';
 
+const SECRET_KEY = 'sb_secret_test';
+
 interface User {
   id: string;
   email: string;
   password: string;
   confirmed: boolean;
+  /** Ways to sign in: email, google or both. */
+  providers: string[];
 }
 
 interface FakeRequest {
@@ -30,8 +34,13 @@ export async function startFakeSupabase(port = 0) {
   let url = '';
   let failure: { status: number; code: string } | undefined;
 
-  async function sign(user: Pick<User, 'id' | 'email'>, options: { expiresAt?: number; key?: CryptoKey; claims?: object } = {}) {
-    return new SignJWT({ email: user.email, role: 'authenticated', ...options.claims })
+  async function sign(user: Pick<User, 'id' | 'email'> & Partial<User>, options: { expiresAt?: number; key?: CryptoKey; claims?: object } = {}) {
+    return new SignJWT({
+      email: user.email,
+      role: 'authenticated',
+      app_metadata: { providers: user.providers ?? ['email'] },
+      ...options.claims,
+    })
       .setProtectedHeader({ alg: 'ES256', kid: 'k1' })
       .setSubject(user.id)
       .setIssuer(`${url}/auth/v1`)
@@ -46,10 +55,27 @@ export async function startFakeSupabase(port = 0) {
     return { access_token: await sign(user), refresh_token: refreshToken, token_type: 'bearer', expires_in: 3600 };
   }
 
-  function sendLink(user: User, challenge: string, redirectTo: string) {
+  function linkWithCode(user: User, challenge: string, redirectTo: string) {
     const code = randomUUID();
     codes.set(code, { user, challenge });
-    emails.push({ to: user.email, link: `${redirectTo}?code=${code}` });
+    return `${redirectTo}?code=${code}`;
+  }
+  function sendLink(user: User, challenge: string, redirectTo: string) {
+    emails.push({ to: user.email, link: linkWithCode(user, challenge, redirectTo) });
+  }
+
+  /** The email address of the Google account that people choose, or undefined if they cancel. */
+  let googleAccount: string | undefined;
+  function returnFromGoogle(params: URLSearchParams) {
+    const redirectTo = params.get('redirect_to')!;
+    if (!googleAccount) return `${redirectTo}?error=access_denied`;
+    let user = users.find((candidate) => candidate.email === googleAccount);
+    if (!user) {
+      user = { id: randomUUID(), email: googleAccount, password: randomUUID(), confirmed: true, providers: [] };
+      users.push(user);
+    }
+    if (!user.providers.includes('google')) user.providers.push('google');
+    return linkWithCode(user, params.get('code_challenge')!, redirectTo);
   }
 
   const reject = (status: number, code: string) => ({ status, body: { code: status, error_code: code, msg: code } });
@@ -63,11 +89,29 @@ export async function startFakeSupabase(port = 0) {
     if (failure) return reject(failure.status, failure.code);
     const existing = users.find((user) => user.email === body.email);
     const redirectTo = searchParams.get('redirect_to') ?? '';
+    const managedId = /^\/auth\/v1\/admin\/users\/(.+)$/.exec(pathname)?.[1];
+    if (managedId) {
+      if (req.headers.apikey !== SECRET_KEY) return reject(403, 'not_admin');
+      const index = users.findIndex((user) => user.id === managedId);
+      if (index < 0) return reject(404, 'user_not_found');
+      if (req.method === 'DELETE') users.splice(index, 1);
+      else users[index]!.password = body.password!;
+      return { status: 200, body: { id: managedId } };
+    }
 
     switch (`${req.method} ${pathname}`) {
+      case 'GET /auth/v1/authorize':
+        return { status: 302, location: returnFromGoogle(searchParams), body: undefined };
+      case 'POST /auth/v1/admin/users': {
+        if (req.headers.apikey !== SECRET_KEY) return reject(403, 'not_admin');
+        if (existing) return reject(422, 'email_exists');
+        const user = { id: randomUUID(), email: body.email!, password: body.password!, confirmed: true, providers: ['email'] };
+        users.push(user);
+        return { status: 200, body: { id: user.id, email: user.email } };
+      }
       case 'POST /auth/v1/signup': {
         if (existing?.confirmed) return { status: 200, body: { id: randomUUID(), email: body.email } };
-        const user = existing ?? { id: randomUUID(), email: body.email!, password: body.password!, confirmed: false };
+        const user = existing ?? { id: randomUUID(), email: body.email!, password: body.password!, confirmed: false, providers: ['email'] };
         if (!existing) users.push(user);
         sendLink(user, body.code_challenge!, redirectTo);
         return { status: 200, body: { id: user.id, email: user.email } };
@@ -114,8 +158,9 @@ export async function startFakeSupabase(port = 0) {
   const server = createServer(async (req, res) => {
     let raw = '';
     for await (const chunk of req) raw += chunk;
-    const { status, body } = await handle(req, raw ? JSON.parse(raw) : {});
-    res.writeHead(status, { 'Content-Type': 'application/json' }).end(body && JSON.stringify(body));
+    const { status, body, ...reply } = await handle(req, raw ? JSON.parse(raw) : {});
+    const location = 'location' in reply ? { Location: reply.location } : {};
+    res.writeHead(status, { 'Content-Type': 'application/json', ...location }).end(body && JSON.stringify(body));
   });
   await new Promise<void>((resolve) => server.listen(port, '127.0.0.1', resolve));
   url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -124,9 +169,13 @@ export async function startFakeSupabase(port = 0) {
     url,
     requests,
     emails,
+    users,
+    chooseGoogleAccount(email: string | undefined) {
+      googleAccount = email;
+    },
     addUser(overrides: Partial<User> = {}): User {
       const id = randomUUID();
-      const user = { id, email: `${id}@example.com`, password: 'correct horse', confirmed: true, ...overrides };
+      const user = { id, email: `${id}@example.com`, password: 'correct horse', confirmed: true, providers: ['email'], ...overrides };
       users.push(user);
       return user;
     },

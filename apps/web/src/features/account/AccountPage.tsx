@@ -1,27 +1,15 @@
 import { useMutation, useSuspenseQuery } from '@tanstack/react-query';
-import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import { PageHeader } from '../../components/PageHeader.tsx';
+import { Section } from '../../components/Section.tsx';
 import { formatDays } from '../../lib/format.ts';
 import { AuthForm } from '../auth/AuthForm.tsx';
 import { setPassword } from '../auth/auth-api.ts';
 import { NewPasswordField } from '../auth/fields.tsx';
 import { accountQuery } from './account-api.ts';
 
-/** A heading in the left columns of the grid, with its content to the right. */
-function Section({ id, title, children }: { id: string; title: string; children: ReactNode }) {
-  return (
-    <section className="grid gap-x-6 gap-y-4 border-t border-line py-8 md:grid-cols-12 md:py-10" aria-labelledby={id}>
-      <h2 id={id} className="text-xl font-bold tracking-tight md:col-span-4">
-        {title}
-      </h2>
-      <div className="max-w-prose md:col-span-7">{children}</div>
-    </section>
-  );
-}
-
 export function AccountPage() {
-  const { email, plan } = useSuspenseQuery(accountQuery).data;
+  const { email, plan, hasPassword } = useSuspenseQuery(accountQuery).data;
   const change = useMutation({ mutationFn: setPassword });
   return (
     <>
@@ -43,25 +31,40 @@ export function AccountPage() {
             Compare plans
           </Link>
         </Section>
-        <Section id="password-heading" title="Change password">
-          {change.isSuccess ? (
-            <p role="status" className="animate-enter font-semibold text-green-800">
-              Your password was changed.
-            </p>
-          ) : (
-            <div className="max-w-sm *:mt-0">
-              <AuthForm
-                submitLabel="Save password"
-                busyLabel="Saving…"
-                pending={change.isPending}
-                error={change.error}
-                onSubmit={(field) => change.mutate(field('password'))}
-              >
-                <NewPasswordField label="New password" />
-              </AuthForm>
-            </div>
-          )}
+        <Section id="cookies-heading" title="Cookies">
+          <p>
+            Batch ID uses cookies to keep you signed in, and one more that holds a random number for this browser. It stays after you
+            sign out.
+          </p>
+          <p className="mt-3">
+            We use that number only for the Free plan: Free accounts used in the same browser share one monthly allowance. There are no
+            cookies for advertising or for following you on other websites.
+          </p>
+          <Link className="text-link mt-3 inline-flex min-h-11 items-center" to="/privacy">
+            Privacy policy
+          </Link>
         </Section>
+        {hasPassword && (
+          <Section id="password-heading" title="Change password">
+            {change.isSuccess ? (
+              <p role="status" className="animate-enter font-semibold text-green-800">
+                Your password was changed.
+              </p>
+            ) : (
+              <div className="max-w-sm *:mt-0">
+                <AuthForm
+                  submitLabel="Save password"
+                  busyLabel="Saving…"
+                  pending={change.isPending}
+                  error={change.error}
+                  onSubmit={(field) => change.mutate(field('password'))}
+                >
+                  <NewPasswordField label="New password" />
+                </AuthForm>
+              </div>
+            )}
+          </Section>
+        )}
       </div>
     </>
   );

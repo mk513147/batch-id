@@ -25,7 +25,7 @@ export async function getOverview(db: Database): Promise<AdminOverview> {
 
 /** Expects users as u, their active subscription as s and its plan as p. */
 const USER_JSON = `jsonb_build_object(
-  'id', u.id, 'email', u.email, 'joinedAt', u.created_at, 'isAdmin', u.is_admin,
+  'id', u.id, 'email', u.email, 'joinedAt', u.created_at, 'isAdmin', u.is_admin, 'isManaged', u.is_managed,
   'planId', p.id, 'maxImagesPerPeriod', p.max_images_per_period,
   'used', coalesce((SELECT r.used + r.reserved FROM app.usage_records r
                     WHERE r.user_id = u.id AND r.period_start = app.current_period()), 0),
@@ -56,6 +56,15 @@ export async function getUser(db: Database, userId: string): Promise<AdminUser |
 }
 
 export type SetPlanOutcome = 'ok' | 'user_not_found' | 'plan_not_available';
+
+/** Records an account just created in Supabase, on this plan. */
+export async function addManagedUser(
+  db: Database,
+  user: { id: string; email: string; planId: string },
+): Promise<Exclude<SetPlanOutcome, 'user_not_found'>> {
+  const { rows } = await db.query('SELECT app.add_managed_user($1, $2, $3) AS outcome', [user.id, user.email, user.planId]);
+  return rows[0].outcome;
+}
 
 export async function assignPlan(db: Database, userId: string, planId: string): Promise<SetPlanOutcome> {
   const { rows } = await db.query<{ outcome: SetPlanOutcome }>("SELECT app.set_plan($1, $2, 'admin') AS outcome", [userId, planId]);

@@ -34,7 +34,7 @@ Developers can skip to the [reference](#reference-for-developers).
 |---|---|
 | Node.js | Runs the website and the part that answers it (the "API") |
 | PostgreSQL | The database: remembers accounts, plans and batches |
-| Supabase | An online service that handles sign-up, passwords and confirmation emails |
+| Supabase | An online service that handles sign-in and passwords |
 
 **Two passwords and a key.** You will choose two database passwords and copy one secret key. Keep them somewhere safe, such as a password manager. Never send them to anyone or put them in a screenshot.
 
@@ -150,7 +150,7 @@ Do not use the **publishable** key, or the old keys called `anon` and `service_r
 
 1. **Addresses:** open [URL Configuration](https://supabase.com/dashboard/project/_/auth/url-configuration).
    - Set the **Site URL** to `http://localhost:5173`.
-   - Add these two **redirect URLs**, then save:
+   - Add these three **redirect URLs**, then save:
 
      ```
      http://localhost:5173/auth/confirm
@@ -160,11 +160,35 @@ Do not use the **publishable** key, or the old keys called `anon` and `service_r
      http://localhost:5173/auth/reset
      ```
 
+     ```
+     http://localhost:5173/auth/google
+     ```
+
 2. **Email sign-in:** open the [Email settings](https://supabase.com/dashboard/project/_/auth/providers?provider=Email).
    - Make sure **Confirm email** is on.
    - Set the **minimum password length** to `8`, then save.
 3. **Signing keys:** open [JWT signing keys](https://supabase.com/dashboard/project/_/settings/jwt). The current key should be of the type **ECC (P-256)**, also called **ES256**. New projects normally have this already, so there is nothing to do. If the current key is a "legacy" or "shared secret" (HS256) key, click **Migrate JWT secret** and then **Rotate keys**.
 4. **Data API:** open the [Data API page](https://supabase.com/dashboard/project/_/integrations/data_api/overview) and turn **Enable Data API** off. Batch ID does not use it, and off is safer.
+
+### Turn on signing in with Google
+
+You can skip this and create your first account by email instead, as Part 5 explains. The **Continue with Google** button then shows an error page. For real users this step is needed. It is free, but you need a Google account.
+
+1. Open the [Google settings in Supabase](https://supabase.com/dashboard/project/_/auth/providers?provider=Google) and copy the **callback URL**. It looks like `https://abcdefgh.supabase.co/auth/v1/callback`. Leave this page open.
+2. In another tab, open the [Google Auth Platform](https://console.cloud.google.com/auth/overview). If it asks for a project, create one, for example `batch-id`. If it says that it is not configured yet, click **Get started** and enter:
+   - **App name:** `Batch ID`. People see this name when they sign in.
+   - **User support email** and **contact information:** your own address.
+   - **Audience:** **External**.
+3. Open [Clients](https://console.cloud.google.com/auth/clients) and create a client:
+   - **Application type:** **Web application**.
+   - **Authorized JavaScript origins:** `http://localhost:5173`
+   - **Authorized redirect URIs:** the callback URL from step 1.
+4. Google shows a **Client ID** and a **Client secret**. Copy both into the Supabase page from step 1, turn **Google** on there and save. Treat the secret like a password.
+
+**Once the website is online,** finish the page that Google shows to users:
+
+1. Open [Branding](https://console.cloud.google.com/auth/branding). Enter the website address as **Application home page**, the same address followed by `/privacy` as **Application privacy policy link**, and the website's domain under **Authorized domains**. The terms of service link can stay empty if Google accepts that.
+2. Open [Audience](https://console.cloud.google.com/auth/audience) and click **Publish app**. The button cannot be clicked before these fields are filled in. Batch ID asks only for the name, email address and profile. For these, Google also lets people sign in while the status is still **Testing**.
 
 ## Part 5: Fill in the settings file
 
@@ -182,7 +206,7 @@ The application reads your passwords and key from a file called `.env` in the pr
    notepad .env
    ```
 
-3. Change only these four lines:
+3. Change only these lines:
 
    | Line that starts with | What to change |
    |---|---|
@@ -190,8 +214,9 @@ The application reads your passwords and key from a file called `.env` in the pr
    | `TEST_DATABASE_URL=` | Replace `change-me` with the same password |
    | `SUPABASE_URL=` | Replace everything after `=` with your **Project URL** |
    | `SUPABASE_SECRET_KEY=` | Replace everything after `=` with your **secret key** |
+   | `EMAIL_ENABLED=` | Replace `off` with `on` if you want to create your account by email |
 
-   The four lines then look like this, with your own values:
+   The first four then look like this, with your own values:
 
    ```
    DATABASE_URL=postgresql://batchid:YOUR-PASSWORD@localhost:5432/batchid_dev
@@ -245,6 +270,8 @@ Now open your browser and go to **http://localhost:5173**.
 
 ### Create your account
 
+If you turned on Google sign-in, click **Create an account**, then **Continue with Google**. Otherwise create it by email, which needs `EMAIL_ENABLED=on` in `.env`:
+
 1. Click **Create an account**.
 2. Enter the email address of your Supabase account and a new password of at least 8 characters, then click **Create account**.
 3. Open the email from Supabase and click the link. **Use the same browser** in which you signed up. If the email is not there, look in the spam folder.
@@ -277,7 +304,7 @@ npm run admin:set-plan -- you@example.com pro
 
 ### Optional: open the admin page
 
-The admin page shows all users and how much they use, and changes their plans. In a spare project window, type this with your own email address:
+The admin page shows all users and how much they use, and changes their plans. **Add a user** there creates an account for someone without a Google account, and shows a password to send them. In a spare project window, type this with your own email address:
 
 ```
 npm run admin:grant -- you@example.com
@@ -322,6 +349,8 @@ Find the message you see. After changing `.env`, always stop and restart window 
 | "This site can't be reached" | Window 2 is not running |
 | "The service sent an unexpected response." | Window 1 is not running, or shows an error |
 | "Sign-in is temporarily unavailable." | Check your internet connection, and `SUPABASE_URL` and `SUPABASE_SECRET_KEY` in `.env`. Also check on [supabase.com](https://supabase.com/dashboard) that the project is not paused: free projects pause after about a week with little use. If it is, click **Resume project** |
+| "Unsupported provider" or another error on a page of Supabase or Google | Check [Turn on signing in with Google](#turn-on-signing-in-with-google). `redirect_uri_mismatch` means that the callback URL at Google differs from the one in Supabase |
+| After Google, you arrive at the start page and are not signed in | Add the redirect URL that ends in `/auth/google` in Part 4 |
 | No confirmation email arrives | Look in the spam folder. The address must belong to your Supabase account, and Supabase sends only 2 emails an hour on the free setup. Wait an hour and try again |
 | "Open this link in the browser where you requested it." | Your email address is usually confirmed already. Click **Try signing in** |
 | "This link has expired or was already used." | Try signing in. If that does not work, sign up again to get a new email |
@@ -344,7 +373,9 @@ Find the message you see. After changing `.env`, always stop and restart window 
 - **Storage:** needs no setup. `npm run dev:api` simulates the private bucket, and keeps its files in `apps/api/.wrangler`.
 - **Signing keys:** the API rejects tokens signed with Supabase's legacy shared secret.
 - **Rate limits:** with several users, turn on **Enable IP address forwarding** under [Authentication > Rate Limits](https://supabase.com/dashboard/project/_/auth/rate-limits). Without it, all users share one limit.
-- **Email:** real users need an email (SMTP) provider, because Supabase's built-in emails go only to members of your organization.
+- **Email:** creating accounts by email and resetting passwords need an email (SMTP) provider, because Supabase's built-in emails go only to members of your organization. Once it is connected in Supabase, set `EMAIL_ENABLED=on` and restart. Nothing else has to change.
+- **Contact:** while email is off, the sign-in page shows `CONTACT_URL` to people without a Google account. It can start with `https://`, `mailto:` or `tel:`.
+- **Free allowance:** Free accounts used in the same browser share one monthly allowance. To test with a new one, use a private window. Accounts from **Add a user** and accounts on other plans have their own.
 - **Installing and offline use:** the service worker exists only in the built app. Run `npm run build`, set `WEB_ORIGIN=http://localhost:3001` in `.env`, start the API and open that address.
 
 ## Commands

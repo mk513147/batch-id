@@ -23,6 +23,8 @@ const KNOWN_ERRORS: Record<string, () => AppError> = {
     new AppError(403, 'EMAIL_NOT_CONFIRMED', 'Confirm your email address first, using the link we sent you.'),
   weak_password: () => new AppError(400, 'WEAK_PASSWORD', 'Choose a stronger password.'),
   same_password: () => new AppError(400, 'SAME_PASSWORD', 'Choose a password different from your current one.'),
+  email_exists: accountExists,
+  user_already_exists: accountExists,
   email_address_invalid: () => new AppError(400, 'VALIDATION_FAILED', 'This email address cannot be used.'),
   over_request_rate_limit: rateLimited,
   over_email_send_rate_limit: rateLimited,
@@ -45,6 +47,10 @@ const KNOWN_ERRORS: Record<string, () => AppError> = {
 
 export function unauthenticated(): AppError {
   return new AppError(401, 'UNAUTHENTICATED', 'Sign in to continue.');
+}
+/** Only administrators may see this. Creating an account by email hides it. */
+function accountExists(): AppError {
+  return new AppError(409, 'ACCOUNT_EXISTS', 'There is already an account with this email address.');
 }
 function linkExpired(): AppError {
   return new AppError(400, 'LINK_EXPIRED', 'This link has expired or was already used.');
@@ -142,6 +148,28 @@ export function createSupabaseAuth(baseUrl: string, secretKey: string) {
     },
     async setPassword(accessToken: string, password: string, ip?: string) {
       await call('/user', ip, { method: 'PUT', accessToken, body: { password } });
+    },
+    /** Where the browser goes to sign in with Google. Google then returns to Supabase, and Supabase to us. */
+    googleUrl(pkce: PkceOptions): string {
+      const params = new URLSearchParams({
+        provider: 'google',
+        redirect_to: pkce.redirectTo,
+        ...pkceBody(pkce),
+        // Lets people with several Google accounts choose, even if only one is signed in.
+        prompt: 'select_account',
+      });
+      return `${baseUrl}/auth/v1/authorize?${params}`;
+    },
+    /** Creates an account that needs no confirmation email. Returns its ID. */
+    async createUser(credentials: { email: string; password: string }): Promise<string> {
+      const body = await call('/admin/users', undefined, { body: { ...credentials, email_confirm: true } });
+      return z.object({ id: z.uuid() }).parse(body).id;
+    },
+    async deleteUser(userId: string) {
+      await call(`/admin/users/${userId}`, undefined, { method: 'DELETE' });
+    },
+    async resetPassword(userId: string, password: string) {
+      await call(`/admin/users/${userId}`, undefined, { method: 'PUT', body: { password } });
     },
     async signOut(accessToken: string, ip?: string) {
       await call('/logout?scope=local', ip, { accessToken });

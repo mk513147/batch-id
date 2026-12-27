@@ -14,7 +14,9 @@
 - Session tokens are in HttpOnly, SameSite=Strict cookies, which are also Secure and `__Host-` in production.
 - Only tokens signed with the project's public-key algorithms are accepted.
 - Sign-up and password recovery do not reveal whether an address has an account.
-- Emailed links work once, and only in the browser that requested them.
+- Emailed links and the codes that Google sign-in returns work once, and only in the browser that requested them.
+- Accounts created by an administrator get a random password of 80 bits. It is shown once, and never stored or logged. Administrators can replace the password only of these accounts, not of other administrators or of people who signed up themselves.
+- Free accounts used in the same browser share one monthly allowance. The browser is recognised by a random ID in an HttpOnly cookie that stays after signing out. The ID says nothing about the device or the person.
 - Photos go to a private bucket under random names. Storage names are never sent to clients or logged by the application.
 - Files are identified by their content, not by name or browser-supplied type. SVG, HEIC, GIF and programs are refused.
 - Storage verifies each photo's checksum while receiving it.
@@ -42,6 +44,7 @@ Known limits:
 - A photo already downloaded, or open in a browser tab, is outside the application's control. Open batch pages reload when the batch expires.
 - Users cannot delete their whole account yet. An administrator has to do it in Supabase and the database.
 
+- The shared free allowance stops people from simply signing in with another Google account. Someone who clears their cookies or uses a private window, another browser or another computer still gets a new allowance.
 - After signing out, a copied access token stays valid until it expires, by default within an hour.
 - The browser chooses a photo's fingerprint, so a dishonest user can replace one saved photo with another for free. The plan's limit of photos per batch still holds.
 - The API reads the start of a finished file, not the picture. Its owner could store a damaged photo, which only they can open.

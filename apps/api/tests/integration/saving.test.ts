@@ -82,6 +82,20 @@ describe('saving a finished photo', () => {
     expect(logs()).not.toContain('Zo');
   });
 
+  it('counts for the next free account in the same browser', async () => {
+    await save();
+    // As if 49 of the 50 free photos had been saved.
+    await sql('UPDATE app.quota_reservations SET requested = 49, consumed = 49 WHERE user_id = $1', [user.id]);
+    const next = await signIn(app, supabase, user.agent);
+    const batch = await sizedBatch(next);
+    const saveNext = () => savePhoto(next, batch.batchId, batch.presetId);
+    const usageOfNext = async () => (await next.agent.get('/api/account')).body.data.usage;
+    expect(await usageOfNext()).toMatchObject({ used: 0, usedByOthers: 49 });
+    expect((await saveNext()).status).toBe(200);
+    expect((await saveNext()).body.error.code).toBe('MONTH_LIMIT');
+    expect(await usageOfNext()).toMatchObject({ used: 1, reserved: 0, usedByOthers: 49 });
+  });
+
   it('replaces the earlier version of a photo for free', async () => {
     const fingerprint = newFingerprint();
     const first = await save({ fingerprint });

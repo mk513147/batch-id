@@ -76,8 +76,9 @@ export async function beginSave(
   db: Database,
   { userId, batchId, fingerprint }: SaveRef,
   file: { presetId: string; format: string; bytes: number; crc32: number; storageKey: string },
+  deviceId: string | undefined,
 ): Promise<BeginSaveResult> {
-  const { rows } = await db.query<BeginSaveResult>('SELECT * FROM app.begin_save($1, $2, $3, $4, $5, $6, $7, $8)', [
+  const { rows } = await db.query<BeginSaveResult>('SELECT * FROM app.begin_save($1, $2, $3, $4, $5, $6, $7, $8, $9)', [
     userId,
     batchId,
     Buffer.from(fingerprint, 'hex'),
@@ -86,6 +87,7 @@ export async function beginSave(
     file.bytes,
     file.crc32,
     file.storageKey,
+    deviceId,
   ]);
   return rows[0]!;
 }

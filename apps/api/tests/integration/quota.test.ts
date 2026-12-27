@@ -22,13 +22,20 @@ async function createBatch(owner = userId): Promise<string> {
   return rows[0].id;
 }
 
-async function reserve(batchId: string, count: number, options: { key?: string; ttl?: string; user?: string } = {}) {
-  const { rows } = await pool.query('SELECT * FROM app.reserve_quota($1, $2, $3, $4, $5)', [
+interface ReserveOptions {
+  key?: string;
+  ttl?: string;
+  user?: string;
+  device?: string;
+}
+async function reserve(batchId: string, count: number, options: ReserveOptions = {}) {
+  const { rows } = await pool.query('SELECT * FROM app.reserve_quota($1, $2, $3, $4, $5, $6)', [
     options.user ?? userId,
     batchId,
     options.key ?? randomUUID(),
     count,
     options.ttl ?? '30 minutes',
+    options.device,
   ]);
   return rows[0] as { outcome: string; reservation_id: string | null };
 }
@@ -111,6 +118,66 @@ describe('settlement', () => {
     const { reservation_id } = await reserve(await createBatch(), 2);
     await expect(settle(reservation_id, 3)).rejects.toThrow(/between 0 and 2/);
     expect(await usage()).toEqual({ used: 0, reserved: 2 });
+  });
+});
+
+describe('several accounts in one browser', () => {
+  let device: string;
+  let other: string;
+  beforeEach(async () => {
+    device = randomUUID();
+    other = await createUser();
+  });
+  const outcome = async (user: string, count = 5, on: string | null = device) =>
+    (await reserve(await createBatch(user), count, { user, ...(on && { device: on }) })).outcome;
+  const usedByOthers = async (user: string, on = device) =>
+    (await pool.query('SELECT app.used_by_others($1, $2) AS photos', [user, on])).rows[0].photos;
+  /** Leaves 5 of the 50 free photos in this browser. */
+  const useNine = () => Promise.all(Array.from({ length: 9 }, () => outcome(userId)));
+
+  it('share one free allowance', async () => {
+    await useNine();
+    expect([await usedByOthers(other), await usedByOthers(userId)]).toEqual([45, 0]);
+    expect(await outcome(other)).toBe('ok');
+    expect(await outcome(other, 1)).toBe('period_limit');
+    // Switching back does not help either.
+    expect(await outcome(userId, 1)).toBe('period_limit');
+    // Another browser, and one without the cookie, count only the account itself.
+    expect(await outcome(other, 5, randomUUID())).toBe('ok');
+    expect(await outcome(await createUser(), 5, null)).toBe('ok');
+  });
+
+  it('never exceed it when they save at the same time', async () => {
+    const outcomes = await Promise.all(Array.from({ length: 24 }, (_, i) => outcome(i % 2 ? userId : other)));
+    expect(outcomes.filter((o) => o === 'ok')).toHaveLength(10);
+    expect(outcomes.filter((o) => o === 'period_limit')).toHaveLength(14);
+  });
+
+  it('get back what was not used', async () => {
+    const { reservation_id } = await reserve(await createBatch(), 5, { device });
+    expect(await usedByOthers(other)).toBe(5);
+    await settle(reservation_id, 2);
+    expect(await usedByOthers(other)).toBe(2);
+    await pool.query("UPDATE app.quota_reservations SET device_id = $1 WHERE id = $2", [randomUUID(), reservation_id]);
+    expect(await usedByOthers(other)).toBe(0);
+  });
+
+  it('are left alone on an assigned plan or when an administrator created them', async () => {
+    await useNine();
+    const managed = randomUUID();
+    const add = (id: string, plan: string) =>
+      pool.query('SELECT app.add_managed_user($1, $2, $3) AS outcome', [id, `${id}@example.com`, plan]);
+    expect((await add(managed, 'free')).rows[0].outcome).toBe('ok');
+    expect(await setPlan('pro', 'admin', other)).toBe('ok');
+    for (const user of [managed, other]) {
+      expect(await usedByOthers(user)).toBe(0);
+      for (let i = 0; i < 2; i++) expect(await outcome(user)).toBe('ok');
+    }
+    // Nor do they use up the free allowance of others.
+    expect(await usedByOthers(await createUser())).toBe(45);
+    const missing = randomUUID();
+    expect((await add(missing, 'gold')).rows[0].outcome).toBe('plan_not_available');
+    expect((await pool.query('SELECT 1 FROM app.users WHERE id = $1', [missing])).rows).toEqual([]);
   });
 });
 

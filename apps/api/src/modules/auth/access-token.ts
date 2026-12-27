@@ -5,9 +5,17 @@ import { AppError } from '../../http/errors.ts';
 export interface Identity {
   userId: string;
   email: string;
+  /** Whether the account has a password. Accounts that came from Google have none. */
+  hasPassword: boolean;
 }
 
-const claimsSchema = z.object({ sub: z.uuid(), email: z.string().min(1), role: z.literal('authenticated') });
+const claimsSchema = z.object({
+  sub: z.uuid(),
+  email: z.string().min(1),
+  role: z.literal('authenticated'),
+  // Written by Supabase. Users cannot change it.
+  app_metadata: z.object({ providers: z.array(z.string()).default([]) }).default({ providers: [] }),
+});
 
 /** Returns the identity in a valid token, or undefined for an invalid or expired one. */
 export type VerifyAccessToken = (token: string) => Promise<Identity | undefined>;
@@ -27,7 +35,9 @@ export function createTokenVerifier(supabaseUrl: string): VerifyAccessToken {
         requiredClaims: ['exp', 'sub'],
       });
       const claims = claimsSchema.safeParse(payload);
-      return claims.success ? { userId: claims.data.sub, email: claims.data.email } : undefined;
+      if (!claims.success) return undefined;
+      const { sub, email, app_metadata } = claims.data;
+      return { userId: sub, email, hasPassword: app_metadata.providers.includes('email') };
     } catch (cause) {
       const keysUnavailable = cause instanceof errors.JWKSTimeout || cause instanceof errors.JWKSInvalid;
       // jose reports a failed key download as a plain JOSEError or a network error.

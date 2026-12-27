@@ -13,6 +13,15 @@ const envSchema = z
     SUPABASE_URL: originSchema,
     // Supabase accepts forwarded client IP addresses only with a secret key.
     SUPABASE_SECRET_KEY: z.string().startsWith('sb_secret_', 'must be a secret key (sb_secret_...)'),
+    // Turn on once Supabase can send emails to everyone. Until then, accounts come from Google or an administrator.
+    EMAIL_ENABLED: z.enum(['on', 'off']).default('off'),
+    // Where people without a Google account can ask for one.
+    CONTACT_URL: z
+      .string()
+      .regex(/^((https:\/\/|mailto:|tel:)\S+)?$/, 'must start with https://, mailto: or tel:')
+      .default(''),
+    // The person or business that the privacy policy names as responsible.
+    OPERATOR_NAME: z.string().trim().max(100).default(''),
   })
   .superRefine((env, context) => {
     if (env.APP_ENV !== 'production') return;

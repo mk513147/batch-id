@@ -19,17 +19,18 @@ export function accountRoutes(authenticated: Authenticated): Router {
 
   router.get(
     '/',
-    authenticated(({ db, userId }) => getAccount(db, userId)),
+    authenticated(getAccount),
   );
 
   router.put(
     '/plan',
-    authenticated(async ({ req, db, userId }) => {
+    authenticated(async (context) => {
+      const { req, db, userId } = context;
       const { planId } = parseInput(choosePlanInputSchema, req.body);
       if (!(await choosePlan(db, userId, planId))) {
         throw new AppError(403, 'PLAN_NOT_AVAILABLE', 'You cannot choose this plan yourself.');
       }
-      return getAccount(db, userId);
+      return getAccount(context);
     }),
   );
 

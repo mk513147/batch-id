@@ -1,5 +1,6 @@
 import {
   cropEditSchema,
+  photosLeft,
   type Account,
   type Batch,
   type Crop,
@@ -184,10 +185,10 @@ export class Workspace {
     const isNew = (fingerprint: string) => !stored.has(fingerprint);
     const surplus = [...added.keys()].filter(isNew).length;
     const waiting = [...usable.values()].filter((photo) => !photo.skipped && isNew(photo.fingerprint)).length;
-    const { plan, usage } = this.deps.getAccount();
+    const account = this.deps.getAccount();
     if (surplus > 0) {
-      if (surplus > plan.maxImagesPerBatch - stored.size - waiting) return refuse('batch_limit');
-      if (surplus > plan.maxImagesPerPeriod - usage.used - usage.reserved - waiting) return refuse('period_limit');
+      if (surplus > account.plan.maxImagesPerBatch - stored.size - waiting) return refuse('batch_limit');
+      if (surplus > photosLeft(account) - waiting) return refuse('period_limit');
     }
 
     const fresh = [...added.values()].map(

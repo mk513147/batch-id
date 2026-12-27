@@ -1,5 +1,7 @@
 # Storage and retention
 
+The privacy policy (`apps/web/src/features/legal/PrivacyPage.tsx`) tells users what this page describes. Change both together.
+
 ## Where files are
 
 | | |
@@ -12,6 +14,8 @@ Files have random names. The name a user gave a file is kept only in the databas
 ## What is stored
 
 Only finished photos. Originals are opened and cropped in the browser and never sent. With each finished photo the database keeps its file name, the SHA-256 and pixel size of the original, its crop and its warnings, but no face positions.
+
+For accounts that share the free allowance, each charge for a photo also keeps the random ID of the browser that saved it. Like the number of photos, it stays after the batch is deleted.
 
 Until they are saved, crops and originals exist only in the memory of the browser tab. Reloading or closing it loses them, after a warning. To change a saved photo later, the user chooses the original again. The app recognises it by its SHA-256 and restores the crop.
 

@@ -10,7 +10,13 @@ const development = {
 
 describe('loadEnv', () => {
   it('accepts a development configuration', () => {
-    expect(loadEnv(development)).toEqual({ ...development, LOG_LEVEL: 'info' });
+    expect(loadEnv(development)).toEqual({
+      ...development,
+      LOG_LEVEL: 'info',
+      EMAIL_ENABLED: 'off',
+      CONTACT_URL: '',
+      OPERATOR_NAME: '',
+    });
   });
 
   it('names missing variables', () => {
@@ -25,6 +31,14 @@ describe('loadEnv', () => {
 
   it.each(['http://localhost:5173/', 'http://localhost:5173/app'])('rejects %s as an origin', (WEB_ORIGIN) => {
     expect(() => loadEnv({ ...development, WEB_ORIGIN })).toThrow(/WEB_ORIGIN/);
+  });
+
+  it('accepts only safe contact addresses', () => {
+    const load = (CONTACT_URL: string) => () => loadEnv({ ...development, CONTACT_URL });
+    for (const url of ['mailto:help@example.com', 'https://wa.me/123', 'tel:+123']) expect(load(url)).not.toThrow();
+    for (const url of ['help@example.com', 'http://example.com', 'javascript:alert(1)', ' mailto:a@b.c']) {
+      expect(load(url), url).toThrow(/CONTACT_URL/);
+    }
   });
 
   it('assumes production, which requires https', () => {

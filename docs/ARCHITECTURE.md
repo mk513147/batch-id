@@ -69,6 +69,8 @@ Consequences:
 | 2026-12-26 | LiteRT.js for the face models in the browser | Google's own runtime for the same model files. It contacts no other server |
 | 2026-12-26 | What the Python worker found in the test photos is kept as a reference | It shows whether a change to the processing code changes results, without running Python |
 | 2026-12-26 | Own ZIP reader in the browser, no library | Browsers can already decompress. What remains is small, and the limits against hostile files are ours |
+| 2026-12-26 | Sign in with Google, or with an account an administrator creates. Email later | No email provider yet. One setting brings email back |
+| 2026-12-26 | Free accounts used in one browser share one monthly allowance, recognised by a random ID in a cookie | Another Google account would otherwise give a new allowance. It costs nothing and collects nothing about the device. Limits by IP address would hit people who share a network, and fingerprinting would track people |
 
 ## Photo analysis
 
@@ -96,16 +98,18 @@ The crop rules in `packages/contracts/src/crop.ts` are shared by the web app and
 
 ## Sign-in
 
-1. The browser sends credentials to the API, which passes them to Supabase and stores the returned tokens in cookies.
+There are three ways to get an account: signing in with Google, being given one by an administrator, and creating one by email. The last needs an email provider and is off until `EMAIL_ENABLED` is `on`, together with password reset.
+
+1. The browser sends credentials to the API, which passes them to Supabase and stores the returned tokens in cookies. With Google, the browser goes to Google through Supabase and comes back with a one-time code, which the API exchanges for the tokens.
 2. On each request the API checks the access token's signature locally, using Supabase's public keys.
 3. An expired access token is renewed with the refresh token. If Supabase rejects it, the session is cleared; during an outage it is kept.
 4. The first authenticated request creates the user's row and default subscription (`app.ensure_user`).
 
 ## Before launch
 
-1. **Choose an email (SMTP) provider** for Supabase. Its own sender reaches only project members.
+1. **Set up Google sign-in** for the production project, and `CONTACT_URL` for people without a Google account. An email (SMTP) provider can follow later: connect it in Supabase, then set `EMAIL_ENABLED` to `on`.
 2. **Create the production resources:** Supabase project, R2 bucket with a lifecycle rule, and Hyperdrive with query caching disabled. Put its ID in `apps/api/wrangler.jsonc`.
 3. **Confirm the limits and prices** of the chosen plans, including CPU time and rate limiting on Workers.
 4. **Set up database backups.** Supabase Free has none.
-5. **Publish a privacy policy** that names what is kept ([Storage and retention](STORAGE_AND_RETENTION.md#what-is-stored)), and decide how users can have their account deleted.
+5. **Check the privacy policy** at `/privacy`, and set `OPERATOR_NAME` and `CONTACT_URL`, which it shows. It promises that accounts are deleted on request, which someone must do by hand in Supabase and the database.
 6. **Test by hand** as listed in [TESTING.md](TESTING.md#check-by-hand-before-release).

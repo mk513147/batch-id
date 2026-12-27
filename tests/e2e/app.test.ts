@@ -229,10 +229,27 @@ it('shows the admin page only to administrators', async () => {
   await see('2 of 50 photos this month');
 });
 
+it('lets administrators create accounts for others', async () => {
+  const address = `added-${Date.now()}@example.com`;
+  await button('Add a user').click();
+  await page.getByLabel('Email address').fill(address);
+  await button('Create account').click();
+  const password = await page.getByText(/^(\w{4}-){3}\w{4}$/).innerText();
+  const other = await browser.newContext();
+  const guest = await other.newPage();
+  await guest.goto(`${ORIGIN}/sign-in`);
+  await guest.getByLabel('Email').fill(address);
+  await guest.getByLabel('Password').fill(password);
+  await guest.getByRole('button', { name: 'Sign in' }).click();
+  await guest.getByText('50 left').waitFor();
+  await other.close();
+  await button('Done').click();
+});
+
 it('fits a small phone', async () => {
   const phone = await context.newPage();
   await phone.setViewportSize({ width: 320, height: 640 });
-  for (const path of ['/', '/dashboard', '/batches', '/plans', '/account', '/admin', batchPath]) {
+  for (const path of ['/', '/privacy', '/dashboard', '/batches', '/plans', '/account', '/admin', batchPath]) {
     await phone.goto(ORIGIN + path);
     await phone.getByRole('heading').first().waitFor();
     await phone.waitForLoadState('networkidle');
@@ -285,6 +302,23 @@ it('deletes every file before it says so', async () => {
   expect(left.rows).toEqual([]);
   await link('All batches').click();
   await see(/^Deleted /);
+});
+
+it('signs in with Google, without a new free allowance in the same browser', async () => {
+  await button('Sign out').click();
+  await page.waitForURL(`${ORIGIN}/`);
+  system.supabase.chooseGoogleAccount(undefined);
+  await page.goto(`${ORIGIN}/plans`);
+  await button('Continue with Google').click();
+  await see('Signing in with Google was cancelled');
+  system.supabase.chooseGoogleAccount(`google-${Date.now()}@example.com`);
+  await link('Back to sign in').click();
+  await button('Continue with Google').click();
+  await see('48 left');
+  await see('2 more used by other Free accounts in this browser.');
+  await link('Account').click();
+  await page.getByRole('heading', { name: 'Cookies' }).waitFor();
+  expect(await page.getByRole('heading', { name: 'Change password' }).count()).toBe(0);
 });
 
 it('caused no script errors and logged nothing private', () => {

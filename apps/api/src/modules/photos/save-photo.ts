@@ -61,9 +61,14 @@ export function createPhotoSaver({ useDatabase, storage, logger }: SaveDependenc
     }
   }
 
-  return async function savePhoto(ref: SaveRef, photo: FinishedPhoto, file: FinishedFile): Promise<Photo> {
+  return async function savePhoto(
+    ref: SaveRef,
+    photo: FinishedPhoto,
+    file: FinishedFile,
+    deviceId: string | undefined,
+  ): Promise<Photo> {
     const storageKey = `output/${randomUUID()}`;
-    const begun = await useDatabase((db) => beginSave(db, ref, { ...photo, bytes: file.bytes, storageKey }));
+    const begun = await useDatabase((db) => beginSave(db, ref, { ...photo, bytes: file.bytes, storageKey }, deviceId));
     if (begun.outcome !== 'ok') throw PROBLEMS[begun.outcome]();
     const { object_id: objectId, width, height } = begun;
     try {

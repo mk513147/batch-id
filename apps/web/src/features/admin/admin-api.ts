@@ -1,4 +1,4 @@
-import { adminOverviewSchema, adminUserSchema, adminUsersSchema } from '@batch-id/contracts';
+import { adminOverviewSchema, adminUserSchema, adminUsersSchema, newPasswordResultSchema } from '@batch-id/contracts';
 import { infiniteQueryOptions, keepPreviousData, queryOptions } from '@tanstack/react-query';
 import { apiRequest } from '../../lib/api-client.ts';
 
@@ -21,6 +21,12 @@ export const usersQuery = (search: string) =>
     // The list stays while the next search is running.
     placeholderData: keepPreviousData,
   });
+
+export const createUser = (body: { email: string; planId: string }) =>
+  apiRequest('/api/admin/users', newPasswordResultSchema, { method: 'POST', body });
+
+export const replacePassword = (userId: string) =>
+  apiRequest(`/api/admin/users/${encodeURIComponent(userId)}/password`, newPasswordResultSchema, { method: 'POST', body: {} });
 
 export const assignPlan = ({ userId, planId }: { userId: string; planId: string }) =>
   apiRequest(`/api/admin/users/${encodeURIComponent(userId)}/plan`, adminUserSchema, { method: 'PUT', body: { planId } });

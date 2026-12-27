@@ -38,6 +38,9 @@ export async function startSystem() {
     SUPABASE_URL: supabase.url,
     SUPABASE_SECRET_KEY: 'sb_secret_test',
     LOG_LEVEL: 'info',
+    EMAIL_ENABLED: 'on',
+    CONTACT_URL: '',
+    OPERATOR_NAME: 'Studio Example',
   };
   const envFile = join(folder, 'env');
   writeFileSync(envFile, Object.entries(settings).map(([name, value]) => `${name}=${value}\n`).join(''));

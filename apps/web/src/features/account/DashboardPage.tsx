@@ -1,3 +1,4 @@
+import { photosLeft } from '@batch-id/contracts';
 import { useSuspenseQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import { PageHeader } from '../../components/PageHeader.tsx';
@@ -8,8 +9,9 @@ import { accountQuery } from './account-api.ts';
 import { QuotaGrid } from './QuotaGrid.tsx';
 
 export function DashboardPage() {
-  const { plan, usage } = useSuspenseQuery(accountQuery).data;
-  const available = Math.max(0, plan.maxImagesPerPeriod - usage.used - usage.reserved);
+  const account = useSuspenseQuery(accountQuery).data;
+  const { plan, usage } = account;
+  const available = Math.max(0, photosLeft(account));
 
   return (
     <>
@@ -43,8 +45,13 @@ export function DashboardPage() {
               {usage.used} of {plan.maxImagesPerPeriod} used
               {usage.reserved > 0 && `, ${usage.reserved} being saved`}
             </p>
+            {usage.usedByOthers > 0 && (
+              <p className="mt-2 max-w-prose text-pretty">
+                {usage.usedByOthers} more used by other {plan.name} accounts in this browser. They share one allowance with yours.
+              </p>
+            )}
           </div>
-          <QuotaGrid used={usage.used} reserved={usage.reserved} max={plan.maxImagesPerPeriod} />
+          <QuotaGrid used={usage.used + usage.usedByOthers} reserved={usage.reserved} max={plan.maxImagesPerPeriod} />
         </section>
 
         <section

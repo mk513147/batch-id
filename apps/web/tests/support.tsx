@@ -34,8 +34,9 @@ export const plan = (id: string, overrides: Partial<Plan> = {}): Plan => ({
 export const account: Account = {
   email: 'user@example.com',
   isAdmin: false,
+  hasPassword: true,
   plan: plan('free'),
-  usage: { periodStart: '2026-12-01', periodEnd: '2027-01-01', used: 12, reserved: 3 },
+  usage: { periodStart: '2026-12-01', periodEnd: '2027-01-01', used: 12, reserved: 3, usedByOthers: 0 },
 };
 
 export const PRESETS: Preset[] = [
@@ -84,12 +85,17 @@ export type Reply = { data: unknown } | { status: number; code: string; message:
 export const signedOut: Reply = { status: 401, code: 'UNAUTHENTICATED', message: 'Sign in to continue.' };
 export const ok = (status: string): Reply => ({ data: { status } });
 
+/** The sign-in pages with an email provider, and without one. */
+const emailOn: Reply = { data: { emailEnabled: true, contactUrl: null, operatorName: null } };
+export const emailOff: Reply = { data: { emailEnabled: false, contactUrl: 'https://wa.me/123', operatorName: null } };
+
 export interface ApiCall {
   route: string;
   body: unknown;
 }
 /** Answers API calls from a table and records them. Unlisted calls fail the test. */
-export function stubApi(replies: Record<string, Reply | ((init: RequestInit) => Reply)>) {
+export function stubApi(given: Record<string, Reply | ((init: RequestInit) => Reply)>) {
+  const replies: typeof given = { 'GET /api/auth/options': emailOn, ...given };
   const calls: ApiCall[] = [];
   vi.stubGlobal('fetch', async (path: string, init: RequestInit) => {
     const route = `${init.method} ${path}`;

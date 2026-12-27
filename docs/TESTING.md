@@ -73,11 +73,13 @@ The WebKit that Playwright offers for Windows cannot draw in a worker, so there 
 | Broken, oversized or hostile ZIP files, and paths inside them | `zip.test.ts` (web) |
 | Oversized files and files pretending to be finished photos | `saving.test.ts`, `photo-processor.test.ts` |
 | Using more than the quota through parallel requests | `saving.test.ts`, `quota.test.ts` |
+| Getting a new free allowance with another account in the same browser | `quota.test.ts`, `saving.test.ts`, `app.test.ts` (end to end) |
+| Taking over an account as an administrator | `admin.test.ts` (integration) |
 | Interrupted saves | `saving.test.ts`, `cleanup.test.ts`, `app.test.ts` (end to end) |
 | Failed deletions, and deleting while a photo is being saved | `cleanup.test.ts`, `saving.test.ts` |
 
 ## Check by hand before release
 
-- Sign-up, sign-in and password reset with the real Supabase project.
+- Signing in with Google, and with an account created on the admin page, with the real Supabase project. With an email provider, also sign-up and password reset.
 - The whole journey in Safari on a Mac, including the loading screen.
 - Installing the app, preparing photos and pinch zoom on an Android phone and an iPhone.

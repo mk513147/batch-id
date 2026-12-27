@@ -1,15 +1,25 @@
-import { adminUsersQuerySchema, choosePlanInputSchema } from '@batch-id/contracts';
+import {
+  adminUsersQuerySchema,
+  choosePlanInputSchema,
+  createUserInputSchema,
+  type NewPasswordResult,
+} from '@batch-id/contracts';
 import { Router } from 'express';
 import type { Logger } from 'pino';
 import { z } from 'zod';
 import { AppError } from '../../http/errors.ts';
 import { parseInput } from '../../http/validate.ts';
 import type { Authenticated } from '../auth/session.ts';
-import { assignPlan, getOverview, getUser, isAdmin, listUsers } from './queries.ts';
+import { supabaseCodeOf, type SupabaseAuth } from '../auth/supabase-auth.ts';
+import { generatePassword } from './password.ts';
+import { addManagedUser, assignPlan, getOverview, getUser, isAdmin, listUsers } from './queries.ts';
 
 const userParams = z.object({ userId: z.uuid() });
 
-export function adminRoutes(authenticated: Authenticated, logger: Logger): Router {
+const noSuchUser = () => new AppError(404, 'NOT_FOUND', 'This user does not exist.');
+const noSuchPlan = () => new AppError(400, 'PLAN_NOT_AVAILABLE', 'This plan does not exist.');
+
+export function adminRoutes(authenticated: Authenticated, auth: SupabaseAuth, logger: Logger): Router {
   const router = Router();
 
   /** Looked up on every request, so taking the right away works at once. */
@@ -34,14 +44,64 @@ export function adminRoutes(authenticated: Authenticated, logger: Logger): Route
     }),
   );
 
+  /** Supabase and the database cannot change together, so an account that was not recorded is deleted again. */
+  async function undoCreation(userId: string) {
+    try {
+      await auth.deleteUser(userId);
+    } catch (error) {
+      logger.error({ err: error, userId }, 'unrecorded account not deleted: delete it in Supabase');
+    }
+  }
+
+  // For people without a Google account.
+  router.post(
+    '/users',
+    adminOnly(async ({ req, db, userId: adminId }): Promise<NewPasswordResult> => {
+      const { email, planId } = parseInput(createUserInputSchema, req.body);
+      const password = generatePassword();
+      const userId = await auth.createUser({ email, password });
+      try {
+        if ((await addManagedUser(db, { id: userId, email, planId })) !== 'ok') throw noSuchPlan();
+      } catch (error) {
+        await undoCreation(userId);
+        throw error;
+      }
+      logger.info({ adminId, userId, planId }, 'account created by an administrator');
+      return { user: (await getUser(db, userId))!, password };
+    }),
+  );
+
+  router.post(
+    '/users/:userId/password',
+    adminOnly(async ({ req, db, userId: adminId }): Promise<NewPasswordResult> => {
+      const { userId } = parseInput(userParams, req.params);
+      const user = await getUser(db, userId);
+      if (!user) throw noSuchUser();
+      // All others choose their own password or have none. This would open their account to the administrator.
+      if (!user.isManaged || user.isAdmin) {
+        throw new AppError(403, 'NOT_MANAGED', 'Only accounts created by an administrator can get a new password here.');
+      }
+      const password = generatePassword();
+      try {
+        await auth.resetPassword(userId, password);
+      } catch (error) {
+        // Not about the administrator's own session.
+        if (supabaseCodeOf(error) === 'user_not_found') throw noSuchUser();
+        throw error;
+      }
+      logger.info({ adminId, userId }, 'password replaced by an administrator');
+      return { user, password };
+    }),
+  );
+
   router.put(
     '/users/:userId/plan',
     adminOnly(async ({ req, db, userId: adminId }) => {
       const { userId } = parseInput(userParams, req.params);
       const { planId } = parseInput(choosePlanInputSchema, req.body);
       const outcome = await assignPlan(db, userId, planId);
-      if (outcome === 'user_not_found') throw new AppError(404, 'NOT_FOUND', 'This user does not exist.');
-      if (outcome !== 'ok') throw new AppError(400, 'PLAN_NOT_AVAILABLE', 'This plan does not exist.');
+      if (outcome === 'user_not_found') throw noSuchUser();
+      if (outcome !== 'ok') throw noSuchPlan();
       logger.info({ adminId, userId, planId }, 'plan assigned by an administrator');
       return getUser(db, userId);
     }),

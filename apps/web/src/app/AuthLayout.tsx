@@ -1,4 +1,4 @@
-import { Outlet } from 'react-router';
+import { Link, Outlet } from 'react-router';
 import { Logo } from '../components/Logo.tsx';
 import { Portraits, useAlignment } from '../components/Portraits.tsx';
 
@@ -11,6 +11,11 @@ export function AuthLayout() {
         <main className="mx-auto flex w-full max-w-sm grow animate-enter flex-col justify-center py-12">
           <Outlet />
         </main>
+        <footer>
+          <Link className="text-link inline-flex min-h-11 items-center text-sm text-graphite" to="/privacy">
+            Privacy policy
+          </Link>
+        </footer>
       </div>
       <aside className="hidden flex-col justify-between bg-cobalt text-white lg:flex">
         <p className="max-w-lg px-12 pt-16 text-title font-bold">One batch, one eye line, one size.</p>

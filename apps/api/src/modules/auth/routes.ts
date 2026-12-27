@@ -5,6 +5,7 @@ import {
   setPasswordInputSchema,
   signInInputSchema,
   signUpInputSchema,
+  type AuthOptions,
   type AuthResult,
   type LinkFlow,
 } from '@batch-id/contracts';
@@ -16,7 +17,7 @@ import { rateLimited, type RateLimiter } from '../../http/rate-limit.ts';
 import { parseInput } from '../../http/validate.ts';
 import type { AuthCookies } from './cookies.ts';
 import type { RequireSession } from './session.ts';
-import { supabaseCodeOf, type SupabaseAuth } from './supabase-auth.ts';
+import { supabaseCodeOf, type SupabaseAuth, type Tokens } from './supabase-auth.ts';
 
 interface AuthRouteDependencies {
   auth: SupabaseAuth;
@@ -25,15 +26,16 @@ interface AuthRouteDependencies {
   limiter: RateLimiter;
   logger: Logger;
   webOrigin: string;
+  options: AuthOptions;
 }
 
-/** Where each email link returns to. Both must be allowed redirect URLs in Supabase. */
-const LINK_PATHS: Record<LinkFlow, string> = { signup: '/auth/confirm', recovery: '/auth/reset' };
+/** Where the browser comes back to. All must be allowed redirect URLs in Supabase. */
+const LINK_PATHS: Record<LinkFlow, string> = { signup: '/auth/confirm', recovery: '/auth/reset', google: '/auth/google' };
 
 const hash = (value: string) => createHash('sha256').update(value).digest('base64url');
 
 export function authRoutes(deps: AuthRouteDependencies): Router {
-  const { auth, cookies, requireSession, limiter, logger, webOrigin } = deps;
+  const { auth, cookies, requireSession, limiter, logger, webOrigin, options } = deps;
   const router = Router();
 
   const send = (res: Response, status: AuthResult['status']) => {
@@ -47,6 +49,15 @@ export function authRoutes(deps: AuthRouteDependencies): Router {
   /** Slows down password guessing against one account from many addresses. */
   const enforceEmailLimit = (email: string) => enforceLimit(`email:${hash(email)}`);
 
+  function requireEmail() {
+    if (!options.emailEnabled) throw new AppError(403, 'EMAIL_DISABLED', 'This is not possible by email yet.');
+  }
+  function signedIn(req: Request, res: Response, tokens: Tokens) {
+    cookies.setSession(res, tokens);
+    cookies.renewDevice(req, res);
+    send(res, 'signed_in');
+  }
+
   function startLinkFlow(res: Response, flow: LinkFlow) {
     const verifier = randomBytes(32).toString('base64url');
     cookies.setLinkVerifier(res, flow, verifier);
@@ -59,6 +70,10 @@ export function authRoutes(deps: AuthRouteDependencies): Router {
     if (!code || !hidden.includes(code)) throw error;
     logger.warn({ code }, 'auth email not sent');
   }
+
+  router.get('/options', (_req, res) => {
+    res.json({ data: options });
+  });
 
   router.post('/sign-out', async (req: Request, res: Response) => {
     const accessToken = cookies.accessToken(req);
@@ -79,15 +94,17 @@ export function authRoutes(deps: AuthRouteDependencies): Router {
     next();
   });
 
+  router.post('/google', (_req, res) => {
+    res.json({ data: { url: auth.googleUrl(startLinkFlow(res, 'google')) } });
+  });
+
   router.post('/sign-up', async (req, res) => {
+    requireEmail();
     const input = parseInput(signUpInputSchema, req.body);
     await enforceEmailLimit(input.email);
     try {
       const tokens = await auth.signUp(input, startLinkFlow(res, 'signup'), clientIp(req));
-      if (tokens) {
-        cookies.setSession(res, tokens);
-        return send(res, 'signed_in');
-      }
+      if (tokens) return signedIn(req, res, tokens);
     } catch (error) {
       hideAccountState(error, ['user_already_exists', 'email_exists', 'over_email_send_rate_limit']);
     }
@@ -97,11 +114,11 @@ export function authRoutes(deps: AuthRouteDependencies): Router {
   router.post('/sign-in', async (req, res) => {
     const input = parseInput(signInInputSchema, req.body);
     await enforceEmailLimit(input.email);
-    cookies.setSession(res, await auth.signIn(input, clientIp(req)));
-    send(res, 'signed_in');
+    signedIn(req, res, await auth.signIn(input, clientIp(req)));
   });
 
   router.post('/recover', async (req, res) => {
+    requireEmail();
     const { email } = parseInput(recoverInputSchema, req.body);
     await enforceEmailLimit(email);
     try {
@@ -112,7 +129,7 @@ export function authRoutes(deps: AuthRouteDependencies): Router {
     send(res, 'email_sent');
   });
 
-  /** Completes an emailed link: exchanges its one-time code for a session. */
+  /** Exchanges the one-time code from an emailed link or from Google for a session. */
   router.post('/link', async (req, res) => {
     const { flow, code } = parseInput(linkInputSchema, req.body);
     const verifier = cookies.linkVerifier(req, flow);
@@ -121,8 +138,7 @@ export function authRoutes(deps: AuthRouteDependencies): Router {
     }
     const tokens = await auth.exchangeCode(code, verifier, clientIp(req));
     cookies.clearLinkVerifier(res, flow);
-    cookies.setSession(res, tokens);
-    send(res, 'signed_in');
+    signedIn(req, res, tokens);
   });
 
   router.post('/password', async (req, res) => {

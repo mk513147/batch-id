@@ -84,6 +84,11 @@ export function HomePage() {
           </div>
         </section>
       </main>
+      <footer className="page py-6">
+        <Link className="text-link inline-flex min-h-11 items-center" to="/privacy">
+          Privacy policy
+        </Link>
+      </footer>
     </>
   );
 }

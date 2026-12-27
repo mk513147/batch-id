@@ -14,6 +14,7 @@ const userOf = (email: string, overrides: Partial<AdminUser> = {}): AdminUser =>
   email,
   joinedAt: '2026-12-24T10:00:00Z',
   isAdmin: false,
+  isManaged: false,
   planId: 'free',
   used: 12,
   maxImagesPerPeriod: 50,
@@ -85,5 +86,53 @@ describe('admin page', () => {
     await waitFor(() => expect(screen.getByText(/^12 of 5.?000 photos this month$/)).toBeTruthy());
     expect(select.value).toBe('pro');
     expect(calls.find((call) => call.route === route)!.body).toEqual({ planId: 'pro' });
+  });
+
+  it('creates an account and shows its password once', async () => {
+    const user = userOf('ann@example.com', { isManaged: true });
+    let users: AdminUser[] = [];
+    const writeText = vi.fn<(text: string) => Promise<void>>(async () => undefined);
+    vi.stubGlobal('navigator', Object.assign(Object.create(navigator), { clipboard: { writeText } }));
+    const calls = stubApi({
+      ...common,
+      'GET /api/admin/users': () => ({ data: { users, next: null } }),
+      'POST /api/admin/users': () => {
+        users = [user];
+        return { data: { user, password: 'abcd-efgh-jkmn-pqrs' } };
+      },
+    });
+    renderAt('/admin');
+    fireEvent.click(await screen.findByRole('button', { name: 'Add a user' }));
+    type('Email address', 'ann@example.com');
+    type('Plan', 'pro');
+    click('Create account');
+    expect(await screen.findByText('abcd-efgh-jkmn-pqrs')).toBeTruthy();
+    expect(calls.find((call) => call.route === 'POST /api/admin/users')!.body).toEqual({ email: 'ann@example.com', planId: 'pro' });
+    expect(await screen.findByText(/^Added by an administrator/)).toBeTruthy();
+    click('Copy all');
+    expect(await screen.findByText('Copied')).toBeTruthy();
+    expect(writeText.mock.calls[0]![0]).toContain('/sign-in\nEmail: ann@example.com\nPassword: abcd-efgh-jkmn-pqrs');
+    click('Done');
+    expect(screen.queryByText('abcd-efgh-jkmn-pqrs')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Add a user' })).toBeTruthy();
+  });
+
+  it('replaces passwords only of accounts made by an administrator, after asking', async () => {
+    const [own, managed] = [userOf('own@example.com'), userOf('ann@example.com', { isManaged: true })];
+    const route = `POST /api/admin/users/${managed.id}/password`;
+    const calls = stubApi({
+      ...common,
+      'GET /api/admin/users': { data: { users: [own, managed], next: null } },
+      [route]: { data: { user: managed, password: 'abcd-efgh-jkmn-pqrs' } },
+    });
+    renderAt('/admin');
+    await screen.findByText('own@example.com');
+    expect(screen.queryByRole('button', { name: 'New password for own@example.com' })).toBeNull();
+    click('New password for ann@example.com');
+    await answer('Cancel');
+    expect(calls.some((call) => call.route === route)).toBe(false);
+    click('New password for ann@example.com');
+    await answer('Make a new password');
+    expect(await screen.findByText('abcd-efgh-jkmn-pqrs')).toBeTruthy();
   });
 });

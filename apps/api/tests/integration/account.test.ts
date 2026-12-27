@@ -15,8 +15,8 @@ beforeAll(async () => {
 });
 afterAll(() => supabase.close());
 
-async function signIn() {
-  const user = supabase.addUser();
+async function signIn(providers = ['email']) {
+  const user = supabase.addUser({ providers });
   const agent = request.agent(app);
   await agent.post('/api/auth/sign-in').set('Origin', WEB_ORIGIN).send({ email: user.email, password: user.password });
   return { user, agent };
@@ -34,10 +34,15 @@ describe('account', () => {
     const responses = await Promise.all([1, 2, 3].map(() => agent.get('/api/account')));
     for (const res of responses) {
       const account = accountSchema.parse(res.body.data);
-      expect(account).toMatchObject({ email: user.email, plan: { id: 'free' }, usage: { used: 0, reserved: 0 } });
+      expect(account).toMatchObject({ email: user.email, plan: { id: 'free' }, usage: { used: 0, reserved: 0, usedByOthers: 0 } });
       expect(account.usage.periodStart).toMatch(/-01$/);
       expect(account.usage.periodEnd > account.usage.periodStart).toBe(true);
     }
+  });
+
+  it('knows whether there is a password to change', async () => {
+    const hasPassword = async (providers: string[]) => (await (await signIn(providers)).agent.get('/api/account')).body.data.hasPassword;
+    expect([await hasPassword(['email']), await hasPassword(['google']), await hasPassword(['email', 'google'])]).toEqual([true, false, true]);
   });
 
   it('refuses plans that are not self-service', async () => {

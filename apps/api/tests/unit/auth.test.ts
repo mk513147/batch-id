@@ -17,6 +17,7 @@ function createBrowser(options: Parameters<typeof createTestApp>[0] = {}) {
   const agent = request.agent(app);
   return {
     logs,
+    get: (path: string) => agent.get(`/api/auth${path}`),
     post: (path: string, body: object = {}) => agent.post(`/api/auth${path}`).set('Origin', WEB_ORIGIN).send(body),
     cookie: (cookie: string) => request(app).post('/api/auth/password').set('Origin', WEB_ORIGIN).set('Cookie', cookie),
   };
@@ -31,7 +32,7 @@ describe('sign-in', () => {
     const { email, password } = supabase.addUser();
     const res = await createBrowser().post('/sign-in', { email: ` ${email.toUpperCase()} `, password });
     expect(res.body).toEqual({ data: { status: 'signed_in' } });
-    expect(cookiesOf(res)).toHaveLength(2);
+    expect(cookiesOf(res)).toHaveLength(3);
     for (const cookie of cookiesOf(res)) expect(cookie).toMatch(/HttpOnly; SameSite=Strict/);
   });
 
@@ -108,6 +109,78 @@ describe('sign-up', () => {
     ]) {
       expect((await browser.post('/sign-up', body)).body.error.code).toBe('VALIDATION_FAILED');
     }
+  });
+});
+
+describe('without an email provider', () => {
+  const env = { EMAIL_ENABLED: 'off', CONTACT_URL: 'mailto:help@example.com', OPERATOR_NAME: 'Studio' } as const;
+
+  it('tells the sign-in pages what they can offer', async () => {
+    const options = async (browser: ReturnType<typeof createBrowser>) => (await browser.get('/options')).body.data;
+    expect(await options(createBrowser())).toEqual({ emailEnabled: true, contactUrl: null, operatorName: null });
+    expect(await options(createBrowser({ env }))).toEqual({
+      emailEnabled: false,
+      contactUrl: 'mailto:help@example.com',
+      operatorName: 'Studio',
+    });
+  });
+
+  it('refuses what needs emails, and still signs in with a password', async () => {
+    const { email, password } = supabase.addUser();
+    const browser = createBrowser({ env });
+    const sent = supabase.requests.length;
+    expect((await browser.post('/sign-up', { email: 'b@example.com', password })).body.error.code).toBe('EMAIL_DISABLED');
+    expect((await browser.post('/recover', { email })).body.error.code).toBe('EMAIL_DISABLED');
+    expect(supabase.requests).toHaveLength(sent);
+    expect((await browser.post('/sign-in', { email, password })).status).toBe(200);
+  });
+});
+
+describe('Google', () => {
+  /** What the browser does at Supabase and Google. Returns where it is sent back to. */
+  async function visit(url: string) {
+    const reply = await fetch(url, { redirect: 'manual' });
+    return new URL(reply.headers.get('location')!);
+  }
+
+  it('signs in with a code that only this browser can use', async () => {
+    supabase.chooseGoogleAccount('g@example.com');
+    const browser = createBrowser();
+    const { url } = (await browser.post('/google')).body.data;
+    const params = new URL(url).searchParams;
+    expect(url.startsWith(`${supabase.url}/auth/v1/authorize?`)).toBe(true);
+    expect(Object.fromEntries(params)).toMatchObject({
+      provider: 'google',
+      redirect_to: `${WEB_ORIGIN}/auth/google`,
+      code_challenge_method: 's256',
+      prompt: 'select_account',
+    });
+    const back = await visit(url);
+    expect(back.pathname).toBe('/auth/google');
+    const link = { flow: 'google', code: codeFrom(back.href) };
+    expect((await createBrowser().post('/link', link)).body.error.code).toBe('LINK_OTHER_BROWSER');
+    expect((await browser.post('/link', link)).body.data.status).toBe('signed_in');
+    expect((await browser.post('/link', link)).status).toBe(400);
+  });
+});
+
+describe('browser ID', () => {
+  const deviceOf = (res: request.Response) =>
+    cookiesOf(res).find((cookie) => cookie.startsWith('bid_device='))?.split(/[=;]/)[1];
+
+  it('stays the same for all accounts in one browser, also after signing out', async () => {
+    const [first, second] = [supabase.addUser(), supabase.addUser()];
+    const browser = createBrowser();
+    const id = deviceOf(await browser.post('/sign-in', first));
+    expect(id).toMatch(/^[0-9a-f-]{36}$/);
+    expect(deviceOf(await browser.post('/sign-out'))).toBeUndefined();
+    expect(deviceOf(await browser.post('/sign-in', second))).toBe(id);
+    expect(deviceOf(await createBrowser().post('/sign-in', first))).not.toBe(id);
+  });
+
+  it('replaces one that is not valid', async () => {
+    const res = await createBrowser().post('/sign-in', supabase.addUser()).set('Cookie', "bid_device=1'--");
+    expect(deviceOf(res)).toMatch(/^[0-9a-f-]{36}$/);
   });
 });
 

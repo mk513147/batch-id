@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { emailSchema } from './auth.ts';
 
 /** Figures about the whole application. Administrators never see photos or file names. */
 export const adminOverviewSchema = z.object({
@@ -19,6 +20,8 @@ export const adminUserSchema = z.object({
   email: z.string(),
   joinedAt: z.iso.datetime({ offset: true }),
   isAdmin: z.boolean(),
+  /** Created by an administrator, who can also give it a new password. */
+  isManaged: z.boolean(),
   planId: z.string(),
   /** This month, including photos being saved. */
   used: z.number().int(),
@@ -36,3 +39,9 @@ export const adminUsersQuerySchema = z.object({
   search: z.string().trim().max(254).default(''),
   before: z.uuid().optional(),
 });
+
+export const createUserInputSchema = z.object({ email: emailSchema, planId: z.string().min(1).max(50) });
+
+/** The only time this password can be seen. */
+export const newPasswordResultSchema = z.object({ user: adminUserSchema, password: z.string() });
+export type NewPasswordResult = z.infer<typeof newPasswordResultSchema>;

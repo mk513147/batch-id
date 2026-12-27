@@ -8,6 +8,7 @@ import { rateLimited, type RateLimiter } from '../../http/rate-limit.ts';
 import type { SendBody } from '../../http/send-body.ts';
 import { parseInput } from '../../http/validate.ts';
 import type { ObjectStorage } from '../../storage/object-storage.ts';
+import type { AuthCookies } from '../auth/cookies.ts';
 import type { Authenticated, RequireSession } from '../auth/session.ts';
 import { outputName } from '../batches/file-name.ts';
 import { getPhoto, getPhotoFile, removeOutput, type EditOutcome, type PhotoRef } from './queries.ts';
@@ -19,6 +20,7 @@ export type UploadBody = (req: Request) => ReadableStream | undefined;
 interface PhotoRouteDependencies {
   authenticated: Authenticated;
   requireCurrentSession: RequireSession;
+  cookies: AuthCookies;
   useDatabase: UseDatabase;
   storage: ObjectStorage;
   limiter: RateLimiter;
@@ -43,7 +45,7 @@ export function requireOk(outcome: EditOutcome): void {
 
 /** Mounted below a batch, whose ID is in the path. */
 export function photoRoutes(deps: PhotoRouteDependencies): Router {
-  const { authenticated, requireCurrentSession, useDatabase, storage, limiter, uploadBody, sendBody } = deps;
+  const { authenticated, requireCurrentSession, cookies, useDatabase, storage, limiter, uploadBody, sendBody } = deps;
   const savePhoto = createPhotoSaver(deps);
   const router = Router({ mergeParams: true });
   const refOf = (req: Request, userId: string): PhotoRef => ({ userId, ...parseInput(photoParams, req.params) });
@@ -57,7 +59,8 @@ export function photoRoutes(deps: PhotoRouteDependencies): Router {
     const body = uploadBody(req);
     if (!body) throw new AppError(400, 'BAD_REQUEST', 'The request has no file.');
     const file = { body, bytes: headers['content-length'], sha256: headers['x-content-sha256'] };
-    res.json({ data: await savePhoto({ userId, ...params }, headers['x-photo-details'], file) });
+    const details = headers['x-photo-details'];
+    res.json({ data: await savePhoto({ userId, ...params }, details, file, cookies.deviceId(req)) });
   });
 
   // Takes a finished photo out of the batch. Saving it again is free.

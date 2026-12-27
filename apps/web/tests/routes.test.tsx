@@ -1,10 +1,15 @@
-import { cleanup, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { account, click, ok, plan, renderAt, signedOut, stubApi, type } from './support.tsx';
+import { openPage } from '../src/lib/open-page.ts';
+import { account, click, emailOff, ok, plan, renderAt, signedOut, stubApi, type } from './support.tsx';
+
+vi.mock('../src/lib/open-page.ts', () => ({ openPage: vi.fn() }));
 
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  vi.mocked(openPage).mockReset();
+  sessionStorage.clear();
 });
 
 describe('dashboard', () => {
@@ -22,6 +27,13 @@ describe('dashboard', () => {
     stubApi({ 'GET /api/account': { data: { ...account, usage } } });
     renderAt('/dashboard');
     expect(await screen.findByText('0 left')).toBeTruthy();
+  });
+
+  it('explains photos used by other accounts in this browser', async () => {
+    stubApi({ 'GET /api/account': { data: { ...account, usage: { ...account.usage, usedByOthers: 30 } } } });
+    renderAt('/dashboard');
+    expect(await screen.findByText('5 left')).toBeTruthy();
+    expect(screen.getByText(/^30 more used by other Free accounts in this browser/)).toBeTruthy();
   });
 
   it('sends signed-out users to sign in, then back to the page they wanted', async () => {
@@ -68,6 +80,113 @@ describe('plans', () => {
   });
 });
 
+describe('account', () => {
+  it('offers to change the password only if there is one', async () => {
+    stubApi({ 'GET /api/account': { data: account } });
+    renderAt('/account');
+    expect(await screen.findByRole('heading', { name: 'Change password' })).toBeTruthy();
+    cleanup();
+    stubApi({ 'GET /api/account': { data: { ...account, hasPassword: false } } });
+    renderAt('/account');
+    expect(await screen.findByRole('heading', { name: 'Cookies' })).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'Change password' })).toBeNull();
+  });
+});
+
+describe('signing in with Google', () => {
+  const url = 'https://project.supabase.co/auth/v1/authorize?provider=google';
+
+  it('opens Google and then the page the user wanted', async () => {
+    let signedIn = false;
+    const calls = stubApi({
+      'GET /api/account': () => (signedIn ? { data: account } : signedOut),
+      'GET /api/plans': { data: [plan('free')] },
+      'POST /api/auth/google': { data: { url } },
+      'POST /api/auth/link': () => {
+        signedIn = true;
+        return ok('signed_in');
+      },
+    });
+    renderAt('/plans');
+    await screen.findByRole('heading', { name: 'Sign in' });
+    click('Continue with Google');
+    await waitFor(() => expect(openPage).toHaveBeenCalledExactlyOnceWith(url));
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Opening Google…' }).disabled).toBe(true);
+    // The browser shows the same page again when the user goes back.
+    fireEvent(window, Object.assign(new Event('pageshow'), { persisted: true }));
+    expect(await screen.findByRole('button', { name: 'Continue with Google' })).toBeTruthy();
+
+    cleanup();
+    const router = renderAt('/auth/google?code=abc');
+    expect(await screen.findByRole('heading', { name: 'Plans' })).toBeTruthy();
+    expect(router.state.location.pathname).toBe('/plans');
+    expect(calls.filter((call) => call.route === 'POST /api/auth/link')).toEqual([
+      { route: 'POST /api/auth/link', body: { flow: 'google', code: 'abc' } },
+    ]);
+  });
+
+  it('explains when it was cancelled or the page is opened again', async () => {
+    const message = 'Open this link in the browser where you requested it.';
+    stubApi({ 'POST /api/auth/link': { status: 400, code: 'LINK_OTHER_BROWSER', message } });
+    for (const query of ['error=access_denied', 'code=used']) {
+      renderAt(`/auth/google?${query}`);
+      expect((await screen.findByRole('alert')).textContent).toMatch(/^Signing in with Google was cancelled/);
+      expect(screen.getByRole('link', { name: 'Back to sign in' })).toBeTruthy();
+      cleanup();
+    }
+  });
+});
+
+describe('privacy policy', () => {
+  it('can be read without an account, and names who is responsible', async () => {
+    const options = { emailEnabled: false, contactUrl: 'mailto:help@example.com', operatorName: 'Studio Example' };
+    stubApi({ 'GET /api/auth/options': { data: options }, 'GET /api/plans': { data: [plan('free'), plan('pro', { retentionDays: 30 })] } });
+    renderAt('/privacy');
+    expect(await screen.findByText(/It is run by Studio Example/)).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'help@example.com' }).getAttribute('href')).toBe('mailto:help@example.com');
+    expect(await screen.findByText('Pro: 30 days')).toBeTruthy();
+  });
+
+  it('is linked from the home and sign-in pages', async () => {
+    stubApi({});
+    for (const path of ['/', '/sign-in']) {
+      renderAt(path);
+      expect((await screen.findByRole('link', { name: 'Privacy policy' })).getAttribute('href')).toBe('/privacy');
+      cleanup();
+    }
+  });
+});
+
+describe('without an email provider', () => {
+  it('offers Google, a password and a way to contact us', async () => {
+    stubApi({ 'GET /api/auth/options': emailOff });
+    renderAt('/sign-in');
+    const contact = await screen.findByRole('link', { name: 'Contact us' });
+    expect([contact.getAttribute('href'), contact.getAttribute('rel')]).toEqual(['https://wa.me/123', 'noopener noreferrer']);
+    expect(screen.getByRole('button', { name: 'Continue with Google' })).toBeTruthy();
+    expect(screen.getByLabelText('Password')).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'Create an account' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Forgot password?' })).toBeNull();
+  });
+
+  it('does not ask for an email address in vain', async () => {
+    stubApi({ 'GET /api/auth/options': emailOff });
+    for (const path of ['/sign-up', '/forgot-password']) {
+      renderAt(path);
+      expect(await screen.findByRole('link', { name: 'Contact us' })).toBeTruthy();
+      expect(screen.queryByLabelText('Email')).toBeNull();
+      cleanup();
+    }
+  });
+
+  it('still lets people sign in if it cannot find out what is offered', async () => {
+    stubApi({ 'GET /api/auth/options': { status: 500, code: 'INTERNAL_ERROR', message: 'Broken' } });
+    renderAt('/sign-in');
+    expect(await screen.findByLabelText('Password')).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+});
+
 describe('authentication pages', () => {
   it('shows why sign-in failed', async () => {
     const message = 'The email or password is incorrect.';
@@ -95,6 +214,7 @@ describe('authentication pages', () => {
   it('asks new users to check their email', async () => {
     stubApi({ 'POST /api/auth/sign-up': ok('email_sent') });
     renderAt('/sign-up');
+    await screen.findByLabelText('Email');
     type('Email', 'user@example.com');
     type('Password', 'long enough');
     click('Create account');

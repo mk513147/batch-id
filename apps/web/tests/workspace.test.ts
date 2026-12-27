@@ -68,9 +68,11 @@ describe('adding files', () => {
     // The plan allows 5 photos in a batch.
     await t.workspace.add([fileOf(2), fileOf(3), fileOf(4), fileOf(1)]);
     expect(t.files().map((file) => file.reason)).toEqual([undefined, undefined, 'batch_limit', undefined]);
-    const month = setup([], { account: { ...account, usage: { ...account.usage, used: 46, reserved: 3 } } });
-    await month.workspace.add([fileOf(1), fileOf(2)]);
-    expect(month.files().map((file) => file.reason)).toEqual([undefined, 'period_limit']);
+    for (const usage of [{ used: 46, reserved: 3 }, { used: 6, reserved: 3, usedByOthers: 40 }]) {
+      const month = setup([], { account: { ...account, usage: { ...account.usage, ...usage } } });
+      await month.workspace.add([fileOf(1), fileOf(2)]);
+      expect(month.files().map((file) => file.reason)).toEqual([undefined, 'period_limit']);
+    }
     const small = setup([], { account: { ...account, plan: { ...account.plan, maxFileBytes: 50 } } });
     await small.workspace.add([fileOf(1)]);
     expect(small.files()[0]!.reason).toBe('file_too_large');

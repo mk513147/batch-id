@@ -27,7 +27,9 @@ Branch on `code`, never on `message`. `issues` appears only with `VALIDATION_FAI
 | `EMAIL_NOT_CONFIRMED` | 403 |
 | `WEAK_PASSWORD`, `SAME_PASSWORD` | 400 |
 | `LINK_EXPIRED`, `LINK_OTHER_BROWSER` | 400 |
-| `ADMIN_ONLY` | 403 |
+| `EMAIL_DISABLED` | 403 |
+| `ADMIN_ONLY`, `NOT_MANAGED` | 403 |
+| `ACCOUNT_EXISTS` | 409 |
 | `PLAN_NOT_AVAILABLE` | 403, or 400 when an administrator names an unknown plan |
 | `BATCH_CLOSED`, `BATCH_NOT_READY`, `BATCH_LIMIT`, `MONTH_LIMIT` | 409 |
 | `INVALID_PHOTO` | 400 |
@@ -48,13 +50,15 @@ Photos are prepared in the browser, which saves finished ones in an `open` batch
 | `GET /api/health/live` | The API is running |
 | `GET /api/health/ready` | The API can reach the database; otherwise 503 |
 | `GET /api/plans` | Available plans |
-| `GET /api/account` | Email, plan, this month's usage and whether the user is an administrator. Requires a session |
+| `GET /api/account` | Email, plan, this month's usage, whether the user is an administrator and whether they have a password. `usage.usedByOthers` counts photos that other accounts took from the free allowance shared in this browser. Requires a session |
 | `PUT /api/account/plan` | Choose a self-service plan: `{ planId }`. Requires a session |
+| `GET /api/auth/options` | What the sign-in pages can offer: `{ emailEnabled, contactUrl }` |
+| `POST /api/auth/google` | Returns `{ url }`, the address of Google's sign-in page for the browser to open |
 | `POST /api/auth/sign-up` | `{ email, password }`. Answers `email_sent` even if the account exists |
 | `POST /api/auth/sign-in` | `{ email, password }` |
 | `POST /api/auth/sign-out` | Always clears this browser's session |
 | `POST /api/auth/recover` | `{ email }`. Answers `email_sent` even if there is no account |
-| `POST /api/auth/link` | `{ flow, code }` from an emailed link; `flow` is `signup` or `recovery` |
+| `POST /api/auth/link` | `{ flow, code }` from an emailed link or from Google; `flow` is `signup`, `recovery` or `google` |
 | `POST /api/auth/password` | `{ password }`. Requires a session |
 | `GET /api/presets` | Photo sizes the user can choose. All `/api/presets` endpoints require a session |
 | `POST /api/presets` | `{ name, width, height, dpi, eyeLine, headHeight }`, in pixels and fractions of the height. Adds a size only this user can see, up to 20 |
@@ -70,9 +74,13 @@ Photos are prepared in the browser, which saves finished ones in an `open` batch
 | `DELETE /api/batches/:id` | Delete the batch and all its files. Returns the batch, whose status is described below |
 | `GET /api/admin/overview` | Numbers of users, photos, open batches and stored files |
 | `GET /api/admin/users` | Users with their plan and usage, newest first, 20 at a time. `?search=` finds part of an email address. Pass `next` as `?before=` for older ones |
+| `POST /api/admin/users` | `{ email, planId }`. Creates an account that signs in with a password. Returns `{ user, password }`, the only time the password is shown |
+| `POST /api/admin/users/:id/password` | Gives an account created by an administrator a new password. Returns `{ user, password }`. Refuses all other accounts with `NOT_MANAGED` |
 | `PUT /api/admin/users/:id/plan` | `{ planId }`. Assigns any plan. Returns the user |
 
 All `/api/admin` endpoints require the session of an administrator and answer others with `ADMIN_ONLY`. All `/api/batches` endpoints require a session. Another user's batch is reported as `NOT_FOUND`.
+
+While `EMAIL_ENABLED` is `off`, `sign-up` and `recover` answer `EMAIL_DISABLED`.
 
 Sessions are HttpOnly cookies. Except for sign-out, `/api/auth` requests are limited to about 20 a minute per IP address and per email. The input and output schemas are in `packages/contracts`.
 
