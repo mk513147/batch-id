@@ -55,6 +55,17 @@ describe('dashboard', () => {
     expect(router.state.location.pathname).toBe('/plans');
   });
 
+  it('tells suspended users whom to ask', async () => {
+    stubApi({
+      'GET /api/auth/options': { data: { emailEnabled: false, contactUrl: 'mailto:help@example.com', operatorName: null } },
+      'GET /api/account': { status: 403, code: 'ACCOUNT_SUSPENDED', message: 'Your account is suspended.' },
+    });
+    renderAt('/dashboard');
+    expect(await screen.findByRole('heading', { name: 'Your account is suspended' })).toBeTruthy();
+    expect(await screen.findByRole('link', { name: 'help@example.com' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Sign out' })).toBeTruthy();
+  });
+
   it('signs out', async () => {
     stubApi({ 'GET /api/account': { data: account }, 'POST /api/auth/sign-out': ok('signed_out') });
     const router = renderAt('/dashboard');

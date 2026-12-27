@@ -5,12 +5,11 @@
   "compatibility_date": "2026-12-01",
   "compatibility_flags": ["nodejs_compat"],
   "send_metrics": false,
-  // Nothing is public until a deployment is approved.
+  // Only the website reaches it, through apps/web/functions.
   "workers_dev": false,
   "preview_urls": false,
-  // Placeholder ID: create the real configuration when deployment is approved, with query caching
-  // DISABLED. Cached reads would return stale quota and ownership data.
-  "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "00000000000000000000000000000000" }],
+  // Query caching is DISABLED in this configuration. Cached reads would return stale quota and ownership data.
+  "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "a7e75cfa2119497291c2ea12552a1baa" }],
   // Private bucket: no public access, custom domain or CORS rules. Simulated on disk in development.
   "r2_buckets": [{ "binding": "PHOTOS", "bucket_name": "batch-id-photos" }],
   // The built web app, on the same address as the API. Its security headers are in apps/web/public/_headers.

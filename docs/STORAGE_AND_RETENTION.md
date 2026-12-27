@@ -6,7 +6,7 @@ The privacy policy (`apps/web/src/features/legal/PrivacyPage.tsx`) tells users w
 
 | | |
 |---|---|
-| Production (not deployed) | A private R2 bucket |
+| Production | A private R2 bucket |
 | Development | R2 simulated by Wrangler, in `apps/api/.wrangler` |
 
 Files have random names. The name a user gave a file is kept only in the database, for display.
@@ -48,10 +48,16 @@ Cloudflare runs cleanup every minute (`triggers` in `apps/api/wrangler.jsonc`, c
 
 A crash or storage failure in between leaves the batch at "deleting", and cleanup continues where it stopped. A file still arriving at that moment is deleted after at most an hour. The batch waits for them.
 
+## How a user is deleted
+
+1. An administrator deletes them. Their sign-in at Supabase is removed, their email address erased and all their batches closed.
+2. Cleanup deletes the files, usually within a minute.
+3. After a day, cleanup removes the rest: plan, usage, history and own photo sizes. Until then, an empty row stops a session that is still open from creating the account again.
+
 ## Downloads
 
 Files are sent only to the signed-in owner, straight from storage. A ZIP download is put together while it is sent, so no extra copy is stored. If a file is missing, the download fails instead of being incomplete. The limit is 4 GB.
 
 ## For production
 
-Add a lifecycle rule to the R2 bucket that deletes files older than the longest plan plus a few days. It catches anything cleanup misses, for example after restoring a database backup.
+A lifecycle rule on the R2 bucket deletes files after 35 days, a few more than the longest plan. Raise it before adding a plan that keeps photos longer. It catches anything cleanup misses, for example after restoring a database backup.

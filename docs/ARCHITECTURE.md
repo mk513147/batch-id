@@ -26,7 +26,7 @@ Nothing is deployed.
 
 | Part | Choice | Limits that shape the design |
 |---|---|---|
-| Web app | Static files of the same Cloudflare Worker | Same address as the API, so cookies stay first-party and no CORS is needed |
+| Web app | Cloudflare Pages, which passes `/api` to the Worker through a service binding | Same address as the API, so cookies stay first-party and no CORS is needed |
 | API | Cloudflare Workers | Free plan: 10 ms CPU and 128 MB memory per request, 100,000 requests a day, 100 MB request body |
 | Database | Supabase Free, used as plain PostgreSQL | 500 MB, no backups, paused after a week without activity, 2 active projects |
 | Database pooling | Cloudflare Hyperdrive | Free plan: 100,000 queries a day |
@@ -108,8 +108,8 @@ There are three ways to get an account: signing in with Google, being given one 
 ## Before launch
 
 1. **Set up Google sign-in** for the production project, and `CONTACT_URL` for people without a Google account. An email (SMTP) provider can follow later: connect it in Supabase, then set `EMAIL_ENABLED` to `on`.
-2. **Create the production resources:** Supabase project, R2 bucket with a lifecycle rule, and Hyperdrive with query caching disabled. Put its ID in `apps/api/wrangler.jsonc`.
-3. **Confirm the limits and prices** of the chosen plans, including CPU time and rate limiting on Workers.
+2. **Production resources:** done on 2026-12-27. See [Deploy](DEVELOPMENT_GUIDE.md#deploy). The live site shares its Supabase project with development, so both have the same sign-in accounts.
+3. **Confirm the limits and prices** of the chosen plans, including rate limiting on Workers. In the first live test, requests used 2 to 26 ms of CPU time. The Free plan allows 10 ms and stopped none of them, but may do so under load. Workers Paid removes that risk.
 4. **Set up database backups.** Supabase Free has none.
-5. **Check the privacy policy** at `/privacy`, and set `OPERATOR_NAME` and `CONTACT_URL`, which it shows. It promises that accounts are deleted on request, which someone must do by hand in Supabase and the database.
+5. **Check the privacy policy** at `/privacy`, and set `OPERATOR_NAME` and `CONTACT_URL`, which it shows. It promises that accounts are deleted on request, which an administrator does on the admin page.
 6. **Test by hand** as listed in [TESTING.md](TESTING.md#check-by-hand-before-release).

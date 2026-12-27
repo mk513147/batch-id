@@ -11,6 +11,7 @@ import { signOut } from '../features/auth/auth-api.ts';
 import { useInstall } from '../features/pwa/install.ts';
 import { ApiClientError } from '../lib/api-client.ts';
 import { leaving } from '../lib/use-leave-guard.ts';
+import { SuspendedPage } from './SuspendedPage.tsx';
 
 const PAGES: { to: string; text: string; icon: IconName }[] = [
   { to: '/dashboard', text: 'Dashboard', icon: 'dashboard' },
@@ -71,6 +72,9 @@ export function AccountLayout() {
   const keepPage = signedOut && account.data !== undefined && leaving.losesWork();
   if (signedOut && !keepPage) {
     return <Navigate to="/sign-in" replace state={{ from: location.pathname }} />;
+  }
+  if (account.error instanceof ApiClientError && account.error.code === 'ACCOUNT_SUSPENDED') {
+    return <SuspendedPage signingOut={leave.isPending} onSignOut={() => leave.mutate()} />;
   }
   if (!account.data) {
     return (

@@ -11,8 +11,8 @@ export async function isAdmin(db: Database, userId: string): Promise<boolean> {
 export async function getOverview(db: Database): Promise<AdminOverview> {
   const { rows } = await db.query<{ overview: AdminOverview }>(
     `SELECT jsonb_build_object(
-       'users', (SELECT count(*) FROM app.users),
-       'newUsers', (SELECT count(*) FROM app.users WHERE created_at > now() - interval '7 days'),
+       'users', (SELECT count(*) FROM app.users WHERE deleted_at IS NULL),
+       'newUsers', (SELECT count(*) FROM app.users WHERE deleted_at IS NULL AND created_at > now() - interval '7 days'),
        'photosThisMonth', (SELECT coalesce(sum(used), 0) FROM app.usage_records WHERE period_start = app.current_period()),
        'openBatches', (SELECT count(*) FROM app.upload_batches b
                        WHERE status = 'open' AND expires_at > now()
@@ -26,13 +26,14 @@ export async function getOverview(db: Database): Promise<AdminOverview> {
 /** Expects users as u, their active subscription as s and its plan as p. */
 const USER_JSON = `jsonb_build_object(
   'id', u.id, 'email', u.email, 'joinedAt', u.created_at, 'isAdmin', u.is_admin, 'isManaged', u.is_managed,
+  'isSuspended', u.suspended_at IS NOT NULL,
   'planId', p.id, 'maxImagesPerPeriod', p.max_images_per_period,
   'used', coalesce((SELECT r.used + r.reserved FROM app.usage_records r
                     WHERE r.user_id = u.id AND r.period_start = app.current_period()), 0),
   'openBatches', (SELECT count(*) FROM app.upload_batches b
                   WHERE b.user_id = u.id AND b.status = 'open' AND b.expires_at > now()
                     AND EXISTS (SELECT 1 FROM app.images WHERE batch_id = b.id)))`;
-const USERS = `app.users u
+const USERS = `(SELECT * FROM app.users WHERE deleted_at IS NULL) u
   JOIN app.subscriptions s ON s.user_id = u.id AND s.ended_at IS NULL
   JOIN app.plans p ON p.id = s.plan_id`;
 
@@ -53,6 +54,21 @@ export async function listUsers(db: Database, search: string, before: string | u
 export async function getUser(db: Database, userId: string): Promise<AdminUser | undefined> {
   const { rows } = await db.query<{ user: AdminUser }>(`SELECT ${USER_JSON} AS user FROM ${USERS} WHERE u.id = $1`, [userId]);
   return rows[0]?.user;
+}
+
+export async function setSuspended(db: Database, userId: string, suspended: boolean): Promise<void> {
+  await db.query('UPDATE app.users SET suspended_at = CASE WHEN $2 THEN coalesce(suspended_at, now()) END WHERE id = $1 AND NOT is_admin', [
+    userId,
+    suspended,
+  ]);
+}
+
+export type DeleteUserOutcome = 'ok' | 'user_not_found' | 'is_admin';
+
+/** Cleanup then deletes the files, and everything else about the user after a day. */
+export async function deleteUser(db: Database, userId: string): Promise<DeleteUserOutcome> {
+  const { rows } = await db.query<{ outcome: DeleteUserOutcome }>('SELECT app.delete_user($1) AS outcome', [userId]);
+  return rows[0]!.outcome;
 }
 
 export type SetPlanOutcome = 'ok' | 'user_not_found' | 'plan_not_available';

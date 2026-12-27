@@ -25,6 +25,8 @@ export async function cleanUp(useDatabase: UseDatabase, storage: ObjectStorage, 
 
     await deleteDueFiles(db, storage, logger);
     await finishDeletedBatches(db, logger);
+    const { rows } = await db.query<{ count: number }>('SELECT app.finish_deleted_users() AS count');
+    if (rows[0]!.count > 0) logger.info({ users: rows[0]!.count }, 'users deleted');
   });
 }
 

@@ -1,4 +1,10 @@
-import { adminOverviewSchema, adminUserSchema, adminUsersSchema, newPasswordResultSchema } from '@batch-id/contracts';
+import {
+  adminOverviewSchema,
+  adminUserSchema,
+  adminUsersSchema,
+  deletedUserSchema,
+  newPasswordResultSchema,
+} from '@batch-id/contracts';
 import { infiniteQueryOptions, keepPreviousData, queryOptions } from '@tanstack/react-query';
 import { apiRequest } from '../../lib/api-client.ts';
 
@@ -27,6 +33,12 @@ export const createUser = (body: { email: string; planId: string }) =>
 
 export const replacePassword = (userId: string) =>
   apiRequest(`/api/admin/users/${encodeURIComponent(userId)}/password`, newPasswordResultSchema, { method: 'POST', body: {} });
+
+export const suspendUser = ({ userId, suspended }: { userId: string; suspended: boolean }) =>
+  apiRequest(`/api/admin/users/${encodeURIComponent(userId)}/suspension`, adminUserSchema, { method: 'PUT', body: { suspended } });
+
+export const deleteUser = (userId: string) =>
+  apiRequest(`/api/admin/users/${encodeURIComponent(userId)}`, deletedUserSchema, { method: 'DELETE' });
 
 export const assignPlan = ({ userId, planId }: { userId: string; planId: string }) =>
   apiRequest(`/api/admin/users/${encodeURIComponent(userId)}/plan`, adminUserSchema, { method: 'PUT', body: { planId } });

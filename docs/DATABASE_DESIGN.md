@@ -16,7 +16,7 @@ The schema is defined by the files in `db/migrations`. All tables are in the `ap
 | Table | Purpose |
 |---|---|
 | `plans` | Limits, retention and output formats |
-| `users` | One row per Supabase Auth user, with the same ID. `is_admin` opens the admin page and is set only from the command line. `is_managed` marks accounts created by an administrator |
+| `users` | One row per Supabase Auth user, with the same ID. `is_admin` opens the admin page and is set only from the command line. `is_managed` marks accounts created by an administrator. `suspended_at` blocks a user, and `deleted_at` starts the deletion |
 | `subscriptions` | Plan history. At most one active row per user |
 | `usage_records` | Photos used and reserved per user and calendar month (UTC) |
 | `quota_reservations` | Quota held for one photo while it is being saved, and what was charged. `device_id` is the random ID of the browser, kept only for accounts that share the free allowance |
@@ -33,7 +33,9 @@ Composite foreign keys such as `(batch_id, user_id)` stop a row from pointing at
 
 | Function | Purpose |
 |---|---|
-| `ensure_user` | Creates or updates a user, with the default plan |
+| `ensure_user` | Creates or updates a user, with the default plan. Returns `active`, `suspended` or `deleted` |
+| `delete_user` | Erases the email of a user and closes all batches |
+| `finish_deleted_users` | Removes what is left of users deleted a day ago, once their files are gone |
 | `set_plan` | The only way to change a plan. Payment integration would call it with a new `source` |
 | `add_managed_user` | Records an account that an administrator created in Supabase |
 | `shares_allowance` | Whether an account shares the free allowance of its browser: it is on the default plan and no administrator created it |

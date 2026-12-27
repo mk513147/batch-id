@@ -8,7 +8,8 @@
 - Error responses contain no internal details. Logs omit query strings and database row values.
 - Configuration is validated at startup, defaults to production rules, and never prints secret values.
 - `.env`, local photographs, dataset images and model files are excluded from Git.
-- The Workers configuration has no public URL enabled.
+- The API has no public address of its own. It is reached only through the website.
+- In production, the API uses a database role that can change rows but not tables, and nothing outside the `app` schema.
 
 - Sign-in is handled by Supabase Auth. Passwords pass through the API and are never stored or logged.
 - Session tokens are in HttpOnly, SameSite=Strict cookies, which are also Secure and `__Host-` in production.
@@ -39,10 +40,12 @@
 - Account requests are rate limited by IP address and by email. Cloudflare's counters are approximate.
 - User IDs come only from the verified session, never from the request.
 
+- Suspending or deleting a user takes effect with their next request, although their access token would stay valid for up to an hour. Administrators cannot be suspended or deleted, so that none can be locked out.
+
 Known limits:
 
 - A photo already downloaded, or open in a browser tab, is outside the application's control. Open batch pages reload when the batch expires.
-- Users cannot delete their whole account yet. An administrator has to do it in Supabase and the database.
+- Users cannot delete their whole account themselves. They ask, and an administrator deletes it on the admin page.
 
 - The shared free allowance stops people from simply signing in with another Google account. Someone who clears their cookies or uses a private window, another browser or another computer still gets a new allowance.
 - After signing out, a copied access token stays valid until it expires, by default within an hour.

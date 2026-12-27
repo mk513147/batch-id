@@ -378,6 +378,17 @@ Find the message you see. After changing `.env`, always stop and restart window 
 - **Free allowance:** Free accounts used in the same browser share one monthly allowance. To test with a new one, use a private window. Accounts from **Add a user** and accounts on other plans have their own.
 - **Installing and offline use:** the service worker exists only in the built app. Run `npm run build`, set `WEB_ORIGIN=http://localhost:3001` in `.env`, start the API and open that address.
 
+## Deploy
+
+The live site is https://batchid.pages.dev. Cloudflare Pages serves the web app and passes `/api` to the Worker `batch-id-api`, which has no public address. Hyperdrive connects the Worker to the Supabase database, as the role `batchid_api` with limited rights.
+
+Settings are in `.env.production`, which is never committed. Log in once with `npx wrangler login`.
+
+1. If there are new migrations, run `npm run db:production`. The site that is online keeps running meanwhile, so migrations must also work with the old code.
+2. Run `npm run deploy`. It uploads the settings, the API and the website.
+
+The R2 bucket `batch-id-photos` deletes any file after 35 days, in case cleanup missed one. The longest plan keeps photos for 30 days.
+
 ## Commands
 
 | Command | Purpose |
@@ -393,6 +404,8 @@ Find the message you see. After changing `.env`, always stop and restart window 
 | `npm run db:new -- <name>` | Create an SQL migration |
 | `npm run db:migrate` | Apply migrations to `DATABASE_URL` |
 | `npm run db:rollback` | Undo the last migration. This deletes its tables and their data. Refused for a migration that has no way back |
+| `npm run db:production` | Migrate the live database and set up the login of the API |
+| `npm run deploy` | Put the current code online |
 | `npm run admin:set-plan -- <email> <plan>` | Assign a plan to a user who has signed in at least once |
 | `npm run admin:grant -- <email>` / `npm run admin:revoke -- <email>` | Give or take away access to the admin page |
 | `npm run dataset:download` | Download the test photos for `test:processing` and `test:e2e` (about 40 MB) |

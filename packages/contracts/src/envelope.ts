@@ -17,6 +17,8 @@ export const errorCodeSchema = z.enum([
   'RATE_LIMITED',
   'ADMIN_ONLY',
   'NOT_MANAGED',
+  'USER_PROTECTED',
+  'ACCOUNT_SUSPENDED',
   'PLAN_NOT_AVAILABLE',
   'BATCH_CLOSED',
   'BATCH_NOT_READY',

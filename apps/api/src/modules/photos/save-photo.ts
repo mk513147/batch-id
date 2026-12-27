@@ -4,6 +4,7 @@ import type { Logger } from 'pino';
 import type { UseDatabase } from '../../db/client.ts';
 import { AppError } from '../../http/errors.ts';
 import { ChecksumMismatchError, type ObjectStorage } from '../../storage/object-storage.ts';
+import { requireActiveUser } from '../auth/active.ts';
 import { beginSave, cancelSave, finishSave, getPhoto, type SaveProblem, type SaveRef } from './queries.ts';
 
 /** Browsers write far smaller headers. */
@@ -65,10 +66,13 @@ export function createPhotoSaver({ useDatabase, storage, logger }: SaveDependenc
     ref: SaveRef,
     photo: FinishedPhoto,
     file: FinishedFile,
-    deviceId: string | undefined,
+    { email, deviceId }: { email: string; deviceId: string | undefined },
   ): Promise<Photo> {
     const storageKey = `output/${randomUUID()}`;
-    const begun = await useDatabase((db) => beginSave(db, ref, { ...photo, bytes: file.bytes, storageKey }, deviceId));
+    const begun = await useDatabase(async (db) => {
+      await requireActiveUser(db, ref.userId, email);
+      return beginSave(db, ref, { ...photo, bytes: file.bytes, storageKey }, deviceId);
+    });
     if (begun.outcome !== 'ok') throw PROBLEMS[begun.outcome]();
     const { object_id: objectId, width, height } = begun;
     try {

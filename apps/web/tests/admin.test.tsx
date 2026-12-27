@@ -15,6 +15,7 @@ const userOf = (email: string, overrides: Partial<AdminUser> = {}): AdminUser =>
   joinedAt: '2026-12-24T10:00:00Z',
   isAdmin: false,
   isManaged: false,
+  isSuspended: false,
   planId: 'free',
   used: 12,
   maxImagesPerPeriod: 50,
@@ -86,6 +87,39 @@ describe('admin page', () => {
     await waitFor(() => expect(screen.getByText(/^12 of 5.?000 photos this month$/)).toBeTruthy());
     expect(select.value).toBe('pro');
     expect(calls.find((call) => call.route === route)!.body).toEqual({ planId: 'pro' });
+  });
+
+  it('suspends, allows again and deletes users, but not administrators', async () => {
+    const user = userOf('ann@example.com');
+    let users = [user, userOf('boss@example.com', { isAdmin: true })];
+    const path = `/api/admin/users/${user.id}`;
+    const calls = stubApi({
+      ...common,
+      'GET /api/admin/users': () => ({ data: { users, next: null } }),
+      [`PUT ${path}/suspension`]: (init) => {
+        const { suspended } = JSON.parse(String(init.body)) as { suspended: boolean };
+        users = [{ ...user, isSuspended: suspended }, users[1]!];
+        return { data: users[0] };
+      },
+      [`DELETE ${path}`]: () => {
+        users = users.slice(1);
+        return { data: { id: user.id } };
+      },
+    });
+    renderAt('/admin');
+    await screen.findByText('ann@example.com');
+    expect(screen.queryByRole('button', { name: /(Suspend|Delete) boss/ })).toBeNull();
+    click('Suspend ann@example.com');
+    await answer('Cancel');
+    expect(calls.some((call) => call.route.startsWith('PUT'))).toBe(false);
+    click('Suspend ann@example.com');
+    await answer('Suspend user');
+    expect(await screen.findByText('Suspended')).toBeTruthy();
+    fireEvent.click(await screen.findByRole('button', { name: 'Allow ann@example.com' }));
+    await waitFor(() => expect(screen.queryByText('Suspended')).toBeNull());
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete ann@example.com' }));
+    await answer('Delete user');
+    await waitFor(() => expect(screen.queryByText('ann@example.com')).toBeNull());
   });
 
   it('creates an account and shows its password once', async () => {

@@ -2,6 +2,7 @@ import {
   adminUsersQuerySchema,
   choosePlanInputSchema,
   createUserInputSchema,
+  suspendInputSchema,
   type NewPasswordResult,
 } from '@batch-id/contracts';
 import { Router } from 'express';
@@ -12,11 +13,22 @@ import { parseInput } from '../../http/validate.ts';
 import type { Authenticated } from '../auth/session.ts';
 import { supabaseCodeOf, type SupabaseAuth } from '../auth/supabase-auth.ts';
 import { generatePassword } from './password.ts';
-import { addManagedUser, assignPlan, getOverview, getUser, isAdmin, listUsers } from './queries.ts';
+import {
+  addManagedUser,
+  assignPlan,
+  deleteUser,
+  getOverview,
+  getUser,
+  isAdmin,
+  listUsers,
+  setSuspended,
+} from './queries.ts';
 
 const userParams = z.object({ userId: z.uuid() });
 
 const noSuchUser = () => new AppError(404, 'NOT_FOUND', 'This user does not exist.');
+/** So that no administrator can be locked out, not even by themselves. */
+const protectedUser = () => new AppError(403, 'USER_PROTECTED', 'Administrators cannot be suspended or deleted.');
 const noSuchPlan = () => new AppError(400, 'PLAN_NOT_AVAILABLE', 'This plan does not exist.');
 
 export function adminRoutes(authenticated: Authenticated, auth: SupabaseAuth, logger: Logger): Router {
@@ -99,11 +111,47 @@ export function adminRoutes(authenticated: Authenticated, auth: SupabaseAuth, lo
     adminOnly(async ({ req, db, userId: adminId }) => {
       const { userId } = parseInput(userParams, req.params);
       const { planId } = parseInput(choosePlanInputSchema, req.body);
+      if (!(await getUser(db, userId))) throw noSuchUser();
       const outcome = await assignPlan(db, userId, planId);
       if (outcome === 'user_not_found') throw noSuchUser();
       if (outcome !== 'ok') throw noSuchPlan();
       logger.info({ adminId, userId, planId }, 'plan assigned by an administrator');
       return getUser(db, userId);
+    }),
+  );
+
+  // Takes effect with the user's next request. Their photos still expire as usual.
+  router.put(
+    '/users/:userId/suspension',
+    adminOnly(async ({ req, db, userId: adminId }) => {
+      const { userId } = parseInput(userParams, req.params);
+      const { suspended } = parseInput(suspendInputSchema, req.body);
+      const user = await getUser(db, userId);
+      if (!user) throw noSuchUser();
+      if (user.isAdmin) throw protectedUser();
+      await setSuspended(db, userId, suspended);
+      logger.info({ adminId, userId, suspended }, 'suspension changed by an administrator');
+      return getUser(db, userId);
+    }),
+  );
+
+  router.delete(
+    '/users/:userId',
+    adminOnly(async ({ req, db, userId: adminId }) => {
+      const { userId } = parseInput(userParams, req.params);
+      const user = await getUser(db, userId);
+      if (!user) throw noSuchUser();
+      if (user.isAdmin) throw protectedUser();
+      try {
+        // First, because the user stays in the list if this fails, and the administrator can try again.
+        await auth.deleteUser(userId);
+      } catch (error) {
+        if (supabaseCodeOf(error) !== 'user_not_found') throw error;
+      }
+      const outcome = await deleteUser(db, userId);
+      if (outcome === 'is_admin') throw protectedUser();
+      logger.info({ adminId, userId }, 'user deleted by an administrator');
+      return { id: userId };
     }),
   );
 

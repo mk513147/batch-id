@@ -6,9 +6,13 @@ import {
   adminUsersSchema,
   newPasswordResultSchema,
 } from '@batch-id/contracts';
+import { pino } from 'pino';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { cleanUp } from '../../src/modules/batches/cleanup.ts';
 import { startFakeSupabase } from '../support/fake-supabase.ts';
+import { savePhoto, sizedBatch } from '../support/finished-photo.ts';
+import { createMemoryStorage } from '../support/memory-storage.ts';
 import { signIn, type TestUser } from '../support/session.ts';
 import { createTestApp, WEB_ORIGIN } from '../support/test-app.ts';
 import { createTestDatabase } from './test-database.ts';
@@ -17,6 +21,7 @@ const useDatabase = createTestDatabase();
 let supabase: Awaited<ReturnType<typeof startFakeSupabase>>;
 let app: ReturnType<typeof createTestApp>['app'];
 let logs: () => string;
+const storage = createMemoryStorage();
 let admin: TestUser;
 let user: TestUser;
 
@@ -26,7 +31,7 @@ const accountOf = async ({ agent }: TestUser) => accountSchema.parse((await agen
 
 beforeAll(async () => {
   supabase = await startFakeSupabase();
-  ({ app, logs } = createTestApp({ env: { SUPABASE_URL: supabase.url }, useDatabase }));
+  ({ app, logs } = createTestApp({ env: { SUPABASE_URL: supabase.url }, useDatabase, storage: storage.storage }));
 });
 afterAll(() => supabase.close());
 beforeEach(async () => {
@@ -90,6 +95,75 @@ describe('accounts created by an administrator', () => {
   });
 });
 
+const suspend = (as: TestUser, id: string, suspended = true) => as.agent.put(`/api/admin/users/${id}/suspension`).send({ suspended });
+const remove = (as: TestUser, id: string) => as.agent.delete(`/api/admin/users/${id}`);
+
+describe('suspending and deleting users', () => {
+  const sql = async (text: string, values: unknown[]) => (await useDatabase((db) => db.query(text, values))).rows;
+  const photo = async () => {
+    const batch = await sizedBatch(user);
+    const saved = await savePhoto(user, batch.batchId, batch.presetId);
+    return { ...batch, path: `/api/batches/${batch.batchId}`, photoId: saved.body.data.id as string };
+  };
+  const codes = async (requests: PromiseLike<{ body: { error?: { code: string } } }>[]) =>
+    new Set((await Promise.all(requests)).map((res) => res.body.error?.code));
+  const clean = () => cleanUp(useDatabase, storage.storage, pino({ level: 'silent' }));
+
+  it('blocks everything at once, and can be undone', async () => {
+    const { path, photoId, batchId, presetId } = await photo();
+    const all = () => [
+      user.agent.get('/api/account'),
+      user.agent.get(path),
+      user.agent.get(`${path}/photos/${photoId}/output`),
+      user.agent.get(`${path}/download`),
+      user.agent.delete(path),
+      savePhoto(user, batchId, presetId),
+    ];
+    expect(adminUserSchema.parse((await suspend(admin, user.id)).body.data).isSuspended).toBe(true);
+    expect(await codes(all())).toEqual(new Set(['ACCOUNT_SUSPENDED']));
+    expect((await suspend(admin, user.id, false)).body.data.isSuspended).toBe(false);
+    expect((await user.agent.get(`${path}/download`)).status).toBe(200);
+  });
+
+  it('protects administrators, also from themselves', async () => {
+    for (const attempt of [suspend(admin, admin.id), remove(admin, admin.id)]) {
+      expect((await attempt).body.error.code).toBe('USER_PROTECTED');
+    }
+    expect(supabase.users.some(({ id }) => id === admin.id)).toBe(true);
+    expect((await remove(admin, randomUUID())).status).toBe(404);
+  });
+
+  it('deletes the sign-in, all photos and in the end every trace', async () => {
+    await photo();
+    const filesBefore = storage.files.size;
+    expect((await remove(admin, user.id)).body.data).toEqual({ id: user.id });
+    expect(supabase.users.some(({ id }) => id === user.id)).toBe(false);
+    // The session that is still open neither works nor creates the account again.
+    expect((await user.agent.get('/api/account')).status).toBe(401);
+    expect((await remove(admin, user.id)).status).toBe(404);
+    expect(await sql('SELECT email FROM app.users WHERE id = $1', [user.id])).toEqual([{ email: '' }]);
+    await clean();
+    expect(storage.files.size).toBe(filesBefore - 1);
+    expect(await sql('SELECT 1 FROM app.users WHERE id = $1', [user.id])).toHaveLength(1);
+    await sql("UPDATE app.users SET deleted_at = now() - interval '25 hours' WHERE id = $1", [user.id]);
+    await clean();
+    for (const table of ['upload_batches', 'usage_records', 'quota_reservations', 'subscriptions', 'images', 'stored_objects']) {
+      expect(await sql(`SELECT 1 FROM app.${table} WHERE user_id = $1`, [user.id]), table).toEqual([]);
+    }
+    expect(await sql('SELECT 1 FROM app.users WHERE id = $1', [user.id])).toEqual([]);
+  });
+
+  it('keeps the user when the sign-in cannot be deleted, so that it can be tried again', async () => {
+    supabase.failWith({ status: 500, code: 'unexpected_failure' });
+    expect((await remove(admin, user.id)).status).toBe(503);
+    supabase.failWith(undefined);
+    expect((await accountOf(user)).email).toBe(user.email);
+    // As if only the last step had failed the first time.
+    supabase.users.splice(supabase.users.findIndex(({ id }) => id === user.id), 1);
+    expect((await remove(admin, user.id)).status).toBe(200);
+  });
+});
+
 describe('administration', () => {
   it('is refused to everyone else', async () => {
     expect((await request(app).get('/api/admin/users')).status).toBe(401);
@@ -99,6 +173,8 @@ describe('administration', () => {
       await assign(user, user.id, 'pro'),
       await create(user, 'x@example.com'),
       await renew(user, user.id),
+      await suspend(user, admin.id),
+      await remove(user, admin.id),
     ];
     for (const res of attempts) expect([res.status, res.body.error.code]).toEqual([403, 'ADMIN_ONLY']);
     expect(await accountOf(user)).toMatchObject({ isAdmin: false, plan: { id: 'free' } });

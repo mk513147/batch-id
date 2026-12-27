@@ -2,6 +2,7 @@ import type { Request, RequestHandler, Response } from 'express';
 import type { Database, UseDatabase } from '../../db/client.ts';
 import { AppError } from '../../http/errors.ts';
 import { clientIp } from '../../http/middleware.ts';
+import { requireActiveUser } from './active.ts';
 import type { Identity, VerifyAccessToken } from './access-token.ts';
 import type { AuthCookies } from './cookies.ts';
 import { unauthenticated, type SupabaseAuth } from './supabase-auth.ts';
@@ -78,7 +79,7 @@ export function createAuthenticated(
     // Sessions from before this cookie existed have none.
     if (!deviceId) cookies.renewDevice(req, res);
     const data = await useDatabase(async (db) => {
-      await db.query('SELECT app.ensure_user($1, $2)', [userId, email]);
+      await requireActiveUser(db, userId, email);
       return handler({ req, db, userId, hasPassword, deviceId });
     });
     res.json({ data });

@@ -1,0 +1,9 @@
+{
+  // The public site on Cloudflare Pages. During development, Vite or the API's own Worker serves the files instead.
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "batchid",
+  "pages_build_output_dir": "./dist",
+  "compatibility_date": "2026-12-01",
+  "send_metrics": false,
+  "services": [{ "binding": "API", "service": "batch-id-api" }]
+}

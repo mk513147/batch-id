@@ -78,7 +78,7 @@ export function createApp(deps: AppDependencies): Express {
       limiter: uploadLimiter,
       sendBody,
       deleteFiles: (batchId) => deleteBatchFiles(useDatabase, storage, logger, batchId),
-      prepareDownload: (userId, batchId) => prepareDownload(useDatabase, storage, userId, batchId),
+      prepareDownload: (user, batchId) => prepareDownload(useDatabase, storage, user, batchId),
     }),
   );
 

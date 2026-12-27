@@ -28,7 +28,7 @@ Branch on `code`, never on `message`. `issues` appears only with `VALIDATION_FAI
 | `WEAK_PASSWORD`, `SAME_PASSWORD` | 400 |
 | `LINK_EXPIRED`, `LINK_OTHER_BROWSER` | 400 |
 | `EMAIL_DISABLED` | 403 |
-| `ADMIN_ONLY`, `NOT_MANAGED` | 403 |
+| `ADMIN_ONLY`, `NOT_MANAGED`, `USER_PROTECTED`, `ACCOUNT_SUSPENDED` | 403 |
 | `ACCOUNT_EXISTS` | 409 |
 | `PLAN_NOT_AVAILABLE` | 403, or 400 when an administrator names an unknown plan |
 | `BATCH_CLOSED`, `BATCH_NOT_READY`, `BATCH_LIMIT`, `MONTH_LIMIT` | 409 |
@@ -76,6 +76,8 @@ Photos are prepared in the browser, which saves finished ones in an `open` batch
 | `GET /api/admin/users` | Users with their plan and usage, newest first, 20 at a time. `?search=` finds part of an email address. Pass `next` as `?before=` for older ones |
 | `POST /api/admin/users` | `{ email, planId }`. Creates an account that signs in with a password. Returns `{ user, password }`, the only time the password is shown |
 | `POST /api/admin/users/:id/password` | Gives an account created by an administrator a new password. Returns `{ user, password }`. Refuses all other accounts with `NOT_MANAGED` |
+| `PUT /api/admin/users/:id/suspension` | `{ suspended }`. A suspended user gets `ACCOUNT_SUSPENDED` for every request that needs a session. Returns the user |
+| `DELETE /api/admin/users/:id` | Deletes the sign-in, the photos and then everything else. Returns `{ id }`. Administrators are refused with `USER_PROTECTED` here and for suspension |
 | `PUT /api/admin/users/:id/plan` | `{ planId }`. Assigns any plan. Returns the user |
 
 All `/api/admin` endpoints require the session of an administrator and answer others with `ADMIN_ONLY`. All `/api/batches` endpoints require a session. Another user's batch is reported as `NOT_FOUND`.

@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import { buttonClass } from '../../components/Button.tsx';
+import { ContactLink } from '../../components/ContactLink.tsx';
 import { Logo } from '../../components/Logo.tsx';
 import { PageHeader } from '../../components/PageHeader.tsx';
 import { Section } from '../../components/Section.tsx';
@@ -93,7 +94,8 @@ export function PrivacyPage() {
                 <strong>Signing in with a password.</strong> The password is stored only in a protected form that cannot be read.
               </li>
             </List>
-            <p className="mt-3">These details are kept until your account is deleted.</p>
+            <p className="mt-3">These details are kept until your account is deleted. Your photos are then deleted at once, and normally everything else within
+              two days.</p>
           </Section>
           <Section id="cookies" title="Cookies">
             <p>
@@ -146,14 +148,4 @@ export function PrivacyPage() {
 
 function List({ children }: { children: ReactNode }) {
   return <ul className="mt-3 list-disc space-y-2.5 pl-5 first:mt-0">{children}</ul>;
-}
-
-/** Shows an email address or phone number as such, so that it can also be copied. */
-function ContactLink({ url }: { url: string }) {
-  const text = url.startsWith('https:') ? url.slice('https://'.length) : url.replace(/^(mailto|tel):/, '').split('?')[0];
-  return (
-    <a className="text-link break-all" href={url}>
-      {text}
-    </a>
-  );
 }

@@ -5,6 +5,7 @@ import { AppError } from '../../http/errors.ts';
 import { rateLimited, type RateLimiter } from '../../http/rate-limit.ts';
 import type { SendBody } from '../../http/send-body.ts';
 import { parseInput } from '../../http/validate.ts';
+import type { Identity } from '../auth/access-token.ts';
 import type { Authenticated, RequireSession } from '../auth/session.ts';
 import { setSize } from '../photos/queries.ts';
 import { requireOk } from '../photos/routes.ts';
@@ -18,7 +19,7 @@ interface BatchRouteDependencies {
   sendBody: SendBody;
   /** Deletes what it can at once. Cleanup does the rest. */
   deleteFiles: (batchId: string) => Promise<void>;
-  prepareDownload: (userId: string, batchId: string) => ReturnType<typeof prepareDownload>;
+  prepareDownload: (user: Identity, batchId: string) => ReturnType<typeof prepareDownload>;
 }
 
 const batchParams = z.object({ batchId: z.uuid() });
@@ -70,10 +71,10 @@ export function batchRoutes(deps: BatchRouteDependencies): Router {
 
   // Like the photos' own files, this does not renew the session.
   router.get('/:batchId/download', async (req, res) => {
-    const { userId } = await requireCurrentSession(req, res);
-    await enforceLimit(userId);
+    const user = await requireCurrentSession(req, res);
+    await enforceLimit(user.userId);
     const { batchId } = parseInput(batchParams, req.params);
-    const { size, write } = await deps.prepareDownload(userId, batchId);
+    const { size, write } = await deps.prepareDownload(user, batchId);
     res.attachment('photos.zip').type('zip');
     await sendBody(res, size, write);
   });

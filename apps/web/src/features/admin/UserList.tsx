@@ -10,7 +10,7 @@ import { confirm } from '../../lib/confirm.ts';
 import { formatDateTime } from '../../lib/format.ts';
 import { accountQuery, plansQuery } from '../account/account-api.ts';
 import { AddUser } from './AddUser.tsx';
-import { ADMIN_KEY, assignPlan, replacePassword, usersQuery } from './admin-api.ts';
+import { ADMIN_KEY, assignPlan, deleteUser, replacePassword, suspendUser, usersQuery } from './admin-api.ts';
 import { NewPassword } from './NewPassword.tsx';
 
 const TYPING_PAUSE_MS = 300;
@@ -81,12 +81,30 @@ export function UserList() {
 
 function UserRow({ user, plans }: { user: AdminUser; plans: Plan[] }) {
   const queryClient = useQueryClient();
-  const assign = useMutation({
-    mutationFn: assignPlan,
-    // Still pending until the new figures are here, so the row never shows the old plan again.
-    onSuccess: () =>
-      Promise.all([ADMIN_KEY, accountQuery.queryKey].map((queryKey) => queryClient.invalidateQueries({ queryKey }))),
-  });
+  // Still pending until the new figures are here, so the row never shows the old state again.
+  const refresh = () =>
+    Promise.all([ADMIN_KEY, accountQuery.queryKey].map((queryKey) => queryClient.invalidateQueries({ queryKey })));
+  const assign = useMutation({ mutationFn: assignPlan, onSuccess: refresh });
+  const suspend = useMutation({ mutationFn: suspendUser, onSuccess: refresh });
+  const remove = useMutation({ mutationFn: deleteUser, onSuccess: refresh });
+  const askToSuspend = async () => {
+    const sure = await confirm({
+      title: 'Suspend this user?',
+      text: `${user.email} can no longer use Batch ID or open their photos, until you allow it again. Their photos still expire as usual.`,
+      yes: 'Suspend user',
+      danger: true,
+    });
+    if (sure) suspend.mutate({ userId: user.id, suspended: true });
+  };
+  const askToDelete = async () => {
+    const sure = await confirm({
+      title: 'Delete this user for good?',
+      text: `The account of ${user.email} and all its photos are deleted. This cannot be undone. They can create a new account later. To keep someone out, suspend them instead.`,
+      yes: 'Delete user',
+      danger: true,
+    });
+    if (sure) remove.mutate(user.id);
+  };
   const renew = useMutation({ mutationFn: replacePassword });
   const askToRenew = async () => {
     const sure = await confirm({
@@ -105,6 +123,7 @@ function UserRow({ user, plans }: { user: AdminUser; plans: Plan[] }) {
     });
     if (sure) assign.mutate({ userId: user.id, planId });
   };
+  const error = assign.error ?? suspend.error ?? remove.error ?? renew.error;
   return (
     <li className="grid gap-x-6 gap-y-3 border-b border-line py-5 md:grid-cols-12 md:items-center">
       <div className="min-w-0 md:col-span-5">
@@ -113,6 +132,9 @@ function UserRow({ user, plans }: { user: AdminUser; plans: Plan[] }) {
             {user.email}
           </span>
           {user.isAdmin && <span className="shrink-0 rounded-full bg-sky px-2.5 py-0.5 text-sm font-semibold">Admin</span>}
+          {user.isSuspended && (
+            <span className="shrink-0 rounded-full bg-red-50 px-2.5 py-0.5 text-sm font-semibold text-red-800">Suspended</span>
+          )}
         </p>
         <p className="text-sm text-graphite">
           {user.isManaged ? 'Added by an administrator' : 'Joined'} {formatDateTime(user.joinedAt)}
@@ -151,20 +173,42 @@ function UserRow({ user, plans }: { user: AdminUser; plans: Plan[] }) {
             Changing the plan…
           </p>
         )}
-        {user.isManaged && !user.isAdmin && (
-          <TextButton
-            className="text-sm"
-            aria-label={renew.isPending ? undefined : `New password for ${user.email}`}
-            busy={renew.isPending && 'Making a new password…'}
-            onClick={() => void askToRenew()}
-          >
-            New password
-          </TextButton>
+        {!user.isAdmin && (
+          <div className="flex flex-wrap gap-x-5">
+            <TextButton
+              className="text-sm"
+              aria-label={suspend.isPending ? undefined : `${user.isSuspended ? 'Allow' : 'Suspend'} ${user.email}`}
+              disabled={remove.isPending}
+              busy={suspend.isPending && 'Saving…'}
+              onClick={() => (user.isSuspended ? suspend.mutate({ userId: user.id, suspended: false }) : void askToSuspend())}
+            >
+              {user.isSuspended ? 'Allow again' : 'Suspend'}
+            </TextButton>
+            <TextButton
+              className="text-sm text-red-800"
+              aria-label={remove.isPending ? undefined : `Delete ${user.email}`}
+              disabled={suspend.isPending}
+              busy={remove.isPending && 'Deleting…'}
+              onClick={() => void askToDelete()}
+            >
+              Delete
+            </TextButton>
+            {user.isManaged && (
+              <TextButton
+                className="text-sm"
+                aria-label={renew.isPending ? undefined : `New password for ${user.email}`}
+                busy={renew.isPending && 'Making a new password…'}
+                onClick={() => void askToRenew()}
+              >
+                New password
+              </TextButton>
+            )}
+          </div>
         )}
       </div>
-      {(assign.error ?? renew.error) && (
+      {error && (
         <div className="md:col-span-12">
-          <ErrorNotice error={assign.error ?? renew.error} />
+          <ErrorNotice error={error} />
         </div>
       )}
       {renew.data && (
