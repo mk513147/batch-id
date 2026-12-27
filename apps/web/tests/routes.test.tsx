@@ -85,9 +85,38 @@ describe('plans', () => {
     renderAt('/plans');
     await screen.findByText('Your current plan');
     expect(screen.getAllByText('Assigned by an administrator')).toHaveLength(1);
+    // It cannot be undone, so it asks first.
     click('Switch to Free');
+    expect(screen.getByRole('dialog', { name: 'Switch to the Free plan?' })).toBeTruthy();
+    expect(calls.some((call) => call.route.startsWith('PUT'))).toBe(false);
+    click('Switch plan');
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Switch to Free' })).toBeNull());
     expect(calls.at(-1)).toEqual({ route: 'PUT /api/account/plan', body: { planId: 'free' } });
+  });
+
+  it('shows prices in both currencies, and how to ask for a plan', async () => {
+    const prices = { inr: { month: 149, year: 999 }, usd: { month: 5, year: 39 } };
+    const contact = (contactUrl: string) => ({ data: { emailEnabled: false, contactUrl, operatorName: null } });
+    const replies = { 'GET /api/account': { data: account }, 'GET /api/plans': { data: [plan('free', { selfService: true }), plan('basic', { prices })] } };
+    stubApi({ ...replies, 'GET /api/auth/options': contact('mailto:help@example.com') });
+    renderAt('/plans');
+    const button = await screen.findByRole<HTMLAnchorElement>('link', { name: 'Contact us to get Basic' });
+    fireEvent.click(screen.getByRole('radio', { name: '₹ INR' }));
+    expect(screen.getByText('₹999')).toBeTruthy();
+    expect(screen.getByText('per year, 44% less than monthly')).toBeTruthy();
+    fireEvent.click(screen.getByRole('radio', { name: '$ USD' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Monthly' }));
+    expect(screen.getByText('$5')).toBeTruthy();
+    expect(screen.getByText('per month')).toBeTruthy();
+    const mail = new URL(button.href);
+    expect(mail.pathname).toBe('help@example.com');
+    expect(mail.searchParams.get('body')).toBe('Hello, I would like the Basic plan of Batch ID, paid monthly ($5).\nMy account: user@example.com');
+
+    cleanup();
+    stubApi({ ...replies, 'GET /api/auth/options': contact('https://wa.me/123') });
+    renderAt('/plans');
+    const chat = await screen.findByRole<HTMLAnchorElement>('link', { name: 'Contact us to get Basic' });
+    expect(chat.href).toMatch(/^https:\/\/wa\.me\/123\?text=Hello/);
   });
 });
 

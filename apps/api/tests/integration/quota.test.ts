@@ -56,22 +56,22 @@ beforeEach(async () => {
   userId = await createUser();
 });
 
-// The Free plan allows 5 photos per batch and 50 per month.
+// The Free plan allows 10 photos per batch and 50 per month.
 describe('quota limits', () => {
   it('counts photos across uploads in one batch', async () => {
     const batch = await createBatch();
-    expect((await reserve(batch, 3)).outcome).toBe('ok');
-    expect((await reserve(batch, 3)).outcome).toBe('batch_limit');
-    expect((await reserve(batch, 2)).outcome).toBe('ok');
-    expect(await usage()).toEqual({ used: 0, reserved: 5 });
+    expect((await reserve(batch, 6)).outcome).toBe('ok');
+    expect((await reserve(batch, 6)).outcome).toBe('batch_limit');
+    expect((await reserve(batch, 4)).outcome).toBe('ok');
+    expect(await usage()).toEqual({ used: 0, reserved: 10 });
   });
 
   it('never exceeds the batch limit under parallel uploads', async () => {
     const batch = await createBatch();
     const outcomes = (await Promise.all(Array.from({ length: 20 }, () => reserve(batch, 1)))).map((r) => r.outcome);
-    expect(outcomes.filter((o) => o === 'ok')).toHaveLength(5);
-    expect(outcomes.filter((o) => o === 'batch_limit')).toHaveLength(15);
-    expect(await usage()).toEqual({ used: 0, reserved: 5 });
+    expect(outcomes.filter((o) => o === 'ok')).toHaveLength(10);
+    expect(outcomes.filter((o) => o === 'batch_limit')).toHaveLength(10);
+    expect(await usage()).toEqual({ used: 0, reserved: 10 });
   });
 
   it('never exceeds the monthly limit under parallel batches', async () => {
@@ -86,8 +86,8 @@ describe('quota limits', () => {
     const { reservation_id } = await reserve(await createBatch(), 5);
     await settle(reservation_id, 5);
     expect(await setPlan('pro', 'admin')).toBe('ok');
-    expect((await reserve(await createBatch(), 200)).outcome).toBe('ok');
-    expect(await usage()).toEqual({ used: 5, reserved: 200 });
+    expect((await reserve(await createBatch(), 500)).outcome).toBe('ok');
+    expect(await usage()).toEqual({ used: 5, reserved: 500 });
   });
 
   it("rejects another user's batch and closed batches", async () => {
@@ -204,10 +204,10 @@ describe('retries', () => {
 
   it('returns abandoned quota, and refuses a late settlement', async () => {
     const batch = await createBatch();
-    const abandoned = await reserve(batch, 5, { ttl: '-1 second' });
-    expect((await reserve(batch, 5)).outcome).toBe('ok');
-    expect(await settle(abandoned.reservation_id, 5)).toBe('released');
-    expect(await usage()).toEqual({ used: 0, reserved: 5 });
+    const abandoned = await reserve(batch, 10, { ttl: '-1 second' });
+    expect((await reserve(batch, 10)).outcome).toBe('ok');
+    expect(await settle(abandoned.reservation_id, 10)).toBe('released');
+    expect(await usage()).toEqual({ used: 0, reserved: 10 });
   });
 });
 

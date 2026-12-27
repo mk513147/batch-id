@@ -280,7 +280,7 @@ If you turned on Google sign-in, click **Create an account**, then **Continue wi
 
 ### Process some photos
 
-New accounts have the Free plan: 5 photos per batch and 50 a month, deleted automatically after 1 day.
+New accounts have the Free plan: 10 photos per batch and 50 a month, deleted automatically after 1 day.
 
 1. On the Dashboard, click **Add photos**.
 2. Click **Choose photos or ZIP files** and pick one or more photos of a person facing the camera. JPEG, PNG and WebP work.

@@ -8,7 +8,10 @@ const PLAN_JSON = `jsonb_build_object(
   'maxImagesPerBatch', p.max_images_per_batch, 'maxImagesPerPeriod', p.max_images_per_period,
   'maxFileBytes', p.max_file_bytes, 'maxUploadBytes', p.max_upload_bytes,
   'maxUnzippedBytes', p.max_unzipped_bytes, 'retentionDays', p.retention_days,
-  'outputFormats', to_jsonb(p.output_formats), 'selfService', p.is_self_service)`;
+  'outputFormats', to_jsonb(p.output_formats), 'selfService', p.is_self_service,
+  'prices', jsonb_build_object(
+    'inr', jsonb_build_object('month', p.inr_per_month, 'year', p.inr_per_year),
+    'usd', jsonb_build_object('month', p.usd_per_month, 'year', p.usd_per_year)))`;
 
 export async function listPlans(db: Database): Promise<Plan[]> {
   const { rows } = await db.query<{ plan: Plan }>(

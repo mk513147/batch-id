@@ -29,6 +29,7 @@ export const plan = (id: string, overrides: Partial<Plan> = {}): Plan => ({
   retentionDays: 1,
   outputFormats: ['jpeg'],
   selfService: false,
+  prices: { inr: { month: 0, year: 0 }, usd: { month: 0, year: 0 } },
   ...overrides,
 });
 export const account: Account = {

@@ -195,6 +195,7 @@ describe('files that are not finished photos', () => {
 
 describe('limits', () => {
   it('never exceeds the batch limit when photos arrive in parallel', async () => {
+    await setPlan(1_000_000, 50);
     const replies = await Promise.all(Array.from({ length: 12 }, () => put()));
     expect(replies.filter((res) => res.status === 200)).toHaveLength(5);
     expect(replies.filter((res) => res.body.error?.code === 'BATCH_LIMIT')).toHaveLength(7);
@@ -202,6 +203,7 @@ describe('limits', () => {
   });
 
   it('still replaces photos in a full batch', async () => {
+    await setPlan(1_000_000, 50);
     const fingerprint = newFingerprint();
     await save({ fingerprint });
     for (let i = 0; i < 4; i++) await save();

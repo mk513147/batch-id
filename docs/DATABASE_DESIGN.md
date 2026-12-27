@@ -73,4 +73,4 @@ Update the `plans` row; no code change is needed. For example:
 UPDATE app.plans SET max_images_per_period = 100 WHERE id = 'free';
 ```
 
-The seeded limits are starting values, not business decisions.
+Prices are in the same row (`inr_per_month`, `inr_per_year`, `usd_per_month`, `usd_per_year`), in whole rupees and dollars. They are only shown on the Plans page. Payment is arranged with the user outside the application, and an administrator then assigns the plan. It does not end by itself.

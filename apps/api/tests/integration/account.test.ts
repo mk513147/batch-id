@@ -64,5 +64,15 @@ describe('account', () => {
 
 it('lists plans without a session', async () => {
   const res = await request(app).get('/api/plans');
-  expect(plansSchema.parse(res.body.data).map((plan) => plan.id)).toEqual(['free', 'basic', 'pro']);
+  const plans = plansSchema.parse(res.body.data);
+  expect(plans.map((plan) => [plan.id, plan.maxImagesPerBatch, plan.maxImagesPerPeriod])).toEqual([
+    ['free', 10, 50],
+    ['basic', 100, 1000],
+    ['pro', 500, 5000],
+  ]);
+  expect(plans.map((plan) => plan.prices)).toEqual([
+    { inr: { month: 0, year: 0 }, usd: { month: 0, year: 0 } },
+    { inr: { month: 149, year: 999 }, usd: { month: 5, year: 39 } },
+    { inr: { month: 399, year: 2999 }, usd: { month: 15, year: 119 } },
+  ]);
 });

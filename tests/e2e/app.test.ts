@@ -223,7 +223,7 @@ it('shows the admin page only to administrators', async () => {
   await page.getByLabel('Search by email').fill(email);
   await page.getByLabel(`Plan of ${email}`).selectOption('basic');
   await button('Change plan').click();
-  await see('2 of 500 photos this month');
+  await see(/2 of 1,?000 photos this month/);
   await page.getByLabel(`Plan of ${email}`).selectOption('free');
   await button('Change plan').click();
   await see('2 of 50 photos this month');

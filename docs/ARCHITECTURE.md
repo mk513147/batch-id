@@ -71,6 +71,7 @@ Consequences:
 | 2026-12-26 | Own ZIP reader in the browser, no library | Browsers can already decompress. What remains is small, and the limits against hostile files are ours |
 | 2026-12-26 | Sign in with Google, or with an account an administrator creates. Email later | No email provider yet. One setting brings email back |
 | 2026-12-26 | Free accounts used in one browser share one monthly allowance, recognised by a random ID in a cookie | Another Google account would otherwise give a new allowance. It costs nothing and collects nothing about the device. Limits by IP address would hit people who share a network, and fingerprinting would track people |
+| 2026-12-27 | Prices on the Plans page, but no payment in the application. Users write to us, and an administrator assigns the plan | Enough for the first customers. Online payment and plans that end by themselves come later |
 
 ## Photo analysis
 
@@ -109,7 +110,7 @@ There are three ways to get an account: signing in with Google, being given one 
 
 1. **Set up Google sign-in** for the production project, and `CONTACT_URL` for people without a Google account. An email (SMTP) provider can follow later: connect it in Supabase, then set `EMAIL_ENABLED` to `on`.
 2. **Production resources:** done on 2026-12-27. See [Deploy](DEVELOPMENT_GUIDE.md#deploy). The live site shares its Supabase project with development, so both have the same sign-in accounts.
-3. **Confirm the limits and prices** of the chosen plans, including rate limiting on Workers. In the first live test, requests used 2 to 26 ms of CPU time. The Free plan allows 10 ms and stopped none of them, but may do so under load. Workers Paid removes that risk.
+3. **Confirm the limits and prices** of the hosting plans, including rate limiting on Workers. In the first live test, requests used 2 to 26 ms of CPU time. The Free plan allows 10 ms and stopped none of them, but may do so under load. Workers Paid removes that risk.
 4. **Set up database backups.** Supabase Free has none.
 5. **Check the privacy policy** at `/privacy`, and set `OPERATOR_NAME` and `CONTACT_URL`, which it shows. It promises that accounts are deleted on request, which an administrator does on the admin page.
 6. **Test by hand** as listed in [TESTING.md](TESTING.md#check-by-hand-before-release).

@@ -49,7 +49,7 @@ Photos are prepared in the browser, which saves finished ones in an `open` batch
 |---|---|
 | `GET /api/health/live` | The API is running |
 | `GET /api/health/ready` | The API can reach the database; otherwise 503 |
-| `GET /api/plans` | Available plans |
+| `GET /api/plans` | Available plans, with their limits and prices |
 | `GET /api/account` | Email, plan, this month's usage, whether the user is an administrator and whether they have a password. `usage.usedByOthers` counts photos that other accounts took from the free allowance shared in this browser. Requires a session |
 | `PUT /api/account/plan` | Choose a self-service plan: `{ planId }`. Requires a session |
 | `GET /api/auth/options` | What the sign-in pages can offer: `{ emailEnabled, contactUrl }` |

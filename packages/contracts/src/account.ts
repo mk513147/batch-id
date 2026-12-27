@@ -1,6 +1,9 @@
 import { z } from 'zod';
 import { outputFormatSchema } from './photos.ts';
 
+/** Whole amounts. 0 means free. */
+const pricesSchema = z.object({ month: z.number().int(), year: z.number().int() });
+
 export const planSchema = z.object({
   id: z.string(),
   name: z.string(),
@@ -13,6 +16,7 @@ export const planSchema = z.object({
   outputFormats: z.array(outputFormatSchema),
   /** Whether users can choose this plan themselves. */
   selfService: z.boolean(),
+  prices: z.object({ inr: pricesSchema, usd: pricesSchema }),
 });
 export type Plan = z.infer<typeof planSchema>;
 export const plansSchema = z.array(planSchema);
