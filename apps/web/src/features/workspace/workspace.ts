@@ -7,7 +7,6 @@ import {
   type Crop,
   type Photo,
   type Preset,
-  TRANSPARENT,
 } from '@batch-id/contracts';
 import { ApiClientError, errorMessage, type ClientErrorCode } from '../../lib/api-client.ts';
 import { inputSize } from '../../processing/background-models.ts';
@@ -17,7 +16,7 @@ import { PhotoError } from '../../processing/photo-file.ts';
 import type { PhotoProcessor } from '../../processing/photo-processor.ts';
 import { applyCrop } from './apply-crop.ts';
 import { FileError, openFile, sha256, type FileProblem, type OpenedFile, type OpenedPhoto } from './open-file.ts';
-import { backgroundOf, currentCutout, isSameCrop, planSave, viewPhotos, type Cutout, type LocalPhoto, type LocalWork, type PhotoFailure, type SaveChoices } from './photo-view.ts';
+import { backgroundOf, colourOf, currentCutout, formatOf, isSameCrop, planSave, viewPhotos, type Cutout, type LocalPhoto, type LocalWork, type PhotoFailure, type SaveChoices } from './photo-view.ts';
 import type { FinishedFile } from './save-api.ts';
 
 /** The processor limits how many photos are decoded at once. This keeps it supplied while others are sent. */
@@ -76,7 +75,7 @@ export interface WorkspaceDependencies {
   refreshBatch: () => Promise<unknown>;
 }
 
-const EMPTY: WorkspaceState = { photos: [], order: [], preset: null, files: [], task: null, problem: null, backgroundStopped: false, download: null };
+const EMPTY: WorkspaceState = { photos: [], order: [], preset: null, background: undefined, files: [], task: null, problem: null, backgroundStopped: false, download: null };
 const NO_CUTOUT = { cutout: null, cutoutFailed: false };
 
 function pause(ms: number, signal: AbortSignal): Promise<void> {
@@ -207,6 +206,8 @@ export class Workspace {
       if (surplus > photosLeft(account) - waiting) return refuse('period_limit');
     }
 
+    // From now on it is fixed. Otherwise saving a photo with its own background could change that of the others.
+    const ofBatch = this.background();
     const fresh = [...added.values()].map(
       (photo): LocalPhoto => {
         const saved = batch.photos.find((existing) => existing.fingerprint === photo.fingerprint && existing.output);
@@ -219,12 +220,13 @@ export class Workspace {
           skipped: false,
           saveFailed: false,
           // As it was saved, like the crop.
-          keepsBackground: saved !== undefined && saved.background === null && this.background() !== null,
+          background: saved && (saved.background?.colour ?? null) !== ofBatch ? (saved.background?.colour ?? null) : undefined,
           improved: saved?.background?.improved ?? false,
         };
       },
     );
     this.update({
+      background: ofBatch,
       photos: [...this.state.photos.filter((photo) => !added.has(photo.fingerprint)), ...fresh],
       order: [...new Set([...this.state.order, ...stored, ...added.keys()])],
     });
@@ -280,13 +282,15 @@ export class Workspace {
 
   private background = () => backgroundOf(this.deps.getBatch(), this.state);
 
-  /** Gives all photos this background, or with null their original ones. */
-  setBackground(colour: string | null) {
+  /** Gives the batch this background, or with null the original ones. Photos with their own keep it, unless `forAll`. */
+  setBackground(colour: string | null, forAll = false) {
     const isNew = this.background() === null;
     this.update({
       background: colour,
       backgroundStopped: false,
-      photos: isNew ? this.state.photos.map((photo) => ({ ...photo, keepsBackground: false })) : this.state.photos,
+      photos: this.state.photos.map((photo) =>
+        forAll || (isNew && photo.background === null) ? { ...photo, background: undefined, saveFailed: false } : photo,
+      ),
     });
     this.shareAllowance();
     void this.removeBackgrounds();
@@ -296,31 +300,41 @@ export class Workspace {
   private isCounted = (fingerprint: string) =>
     this.deps.getBatch().photos.some((photo) => photo.fingerprint === fingerprint && photo.background !== null);
 
+  /** Photos that will be counted for their new background when they are saved. */
+  private planned(): LocalPhoto[] {
+    const ofBatch = this.background();
+    return this.state.photos.filter(
+      (photo) => colourOf(photo, ofBatch) !== null && !photo.skipped && !photo.failure && !this.isCounted(photo.fingerprint),
+    );
+  }
+
   /** How many more photos of this batch can get a new background. */
-  backgroundsLeft(): number {
-    const planned =
-      this.background() === null
-        ? 0
-        : this.state.photos.filter((photo) => !photo.keepsBackground && !photo.skipped && !photo.failure && !this.isCounted(photo.fingerprint)).length;
-    return backgroundsLeft(this.deps.getAccount()) - planned;
+  backgroundsLeft = (): number => backgroundsLeft(this.deps.getAccount()) - this.planned().length;
+
+  /** Whether this photo can have a new background within the monthly limit. */
+  canReplaceBackground(fingerprint: string): boolean {
+    return this.isCounted(fingerprint) || this.backgroundsLeft() > 0 || this.planned().some((photo) => photo.fingerprint === fingerprint);
   }
 
-  /** With a monthly limit, the first photos get the new background and the others keep theirs. */
+  /** With a monthly limit, photos the user picked and then the first ones get a new background. The others keep theirs. */
   private shareAllowance() {
-    let surplus = -this.backgroundsLeft();
+    const surplus = -this.backgroundsLeft();
     if (!(surplus > 0)) return;
-    const photos = this.state.photos.toReversed().map((photo) => {
-      if (surplus <= 0 || photo.keepsBackground || photo.skipped || photo.failure || this.isCounted(photo.fingerprint)) return photo;
-      surplus--;
-      return { ...photo, keepsBackground: true };
-    });
-    this.update({ photos: photos.toReversed() });
+    const planned = this.planned();
+    const lastFirst = [
+      ...planned.filter((photo) => photo.background === undefined).toReversed(),
+      ...planned.filter((photo) => photo.background !== undefined).toReversed(),
+    ];
+    const without = new Set(lastFirst.slice(0, surplus).map((photo) => photo.fingerprint));
+    this.update({ photos: this.state.photos.map((photo) => (without.has(photo.fingerprint) ? { ...photo, background: null } : photo)) });
   }
 
-  /** Lets one photo keep its original background, or gives it the new one after all. */
-  keepBackground(fingerprint: string, keep: boolean) {
-    if (!keep && !this.isCounted(fingerprint) && this.backgroundsLeft() <= 0) return;
-    this.patchPhoto(fingerprint, { keepsBackground: keep, saveFailed: false });
+  /** Gives one photo its own background, or with null its original one. */
+  setPhotoBackground(fingerprint: string, colour: string | null) {
+    if (colour !== null && !this.canReplaceBackground(fingerprint)) return;
+    if (colour !== null && colour !== this.background() && !this.deps.getAccount().plan.singleBackgrounds) return;
+    // The background of the batch is not a choice of its own, so the photo follows when the batch changes.
+    this.patchPhoto(fingerprint, { background: colour === this.background() ? undefined : colour, saveFailed: false });
     void this.removeBackgrounds();
   }
 
@@ -339,13 +353,13 @@ export class Workspace {
   /** Goes through all photos that need a cutout, while the user does something else. */
   async removeBackgrounds(): Promise<void> {
     const { signal } = this.life;
-    if (this.cutting === signal || this.background() === null) return;
+    if (this.cutting === signal) return;
     this.cutting = signal;
     this.update({ backgroundStopped: false });
     const needsCutout = (photo: LocalPhoto) =>
-      photo.prepared && !photo.keepsBackground && !photo.skipped && !photo.cutoutFailed && !currentCutout(photo);
+      photo.prepared && colourOf(photo, this.background()) !== null && !photo.skipped && !photo.cutoutFailed && !currentCutout(photo);
     try {
-      while (!signal.aborted && this.background() !== null) {
+      while (!signal.aborted) {
         const waiting = this.state.photos.filter(needsCutout);
         // The user is waiting for those they asked for.
         const photo = waiting.find(({ improved }) => improved) ?? waiting[0];
@@ -429,9 +443,7 @@ export class Workspace {
   }
 
   /** Makes the finished photos and sends them, a few at a time. */
-  async save({ enlarge, ...chosen }: SaveChoices): Promise<void> {
-    // JPEG files cannot be transparent.
-    const choices: SaveChoices = { enlarge, format: this.background() === TRANSPARENT ? 'png' : chosen.format };
+  async save(choices: SaveChoices): Promise<void> {
     const preset = this.preset();
     if (this.running || !preset) return;
     const wanted = new Set(planSave(viewPhotos(this.deps.getBatch(), this.state), choices).toSave.map((photo) => photo.fingerprint));
@@ -448,11 +460,12 @@ export class Workspace {
         const { width, height, dpi } = preset;
         const current = () => viewPhotos(this.deps.getBatch(), this.state).find((existing) => existing.fingerprint === photo.fingerprint);
         const background = current()?.background ?? null;
+        const format = formatOf({ background }, choices.format);
         const output = {
           width,
           height,
           dpi,
-          format: choices.format,
+          format,
           ...(background && { background: { mask: (await this.cutoutOf(photo.fingerprint)).mask, colour: background.colour } }),
         };
         const file = await this.deps.processor.render(await photo.read(), crop, output, signal);
@@ -463,7 +476,7 @@ export class Workspace {
           details: {
             name: photo.name,
             presetId: preset.id,
-            format: choices.format,
+            format,
             crc32: crc32(content),
             size,
             crop: cropEditSchema.parse(crop),

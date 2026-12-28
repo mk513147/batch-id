@@ -30,6 +30,7 @@ export const plan = (id: string, overrides: Partial<Plan> = {}): Plan => ({
   outputFormats: ['jpeg'],
   maxBackgroundsPerPeriod: 10,
   fullBackgrounds: false,
+  singleBackgrounds: false,
   selfService: false,
   prices: { inr: { month: 0, year: 0 }, usd: { month: 0, year: 0 } },
   ...overrides,

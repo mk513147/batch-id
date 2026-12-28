@@ -96,6 +96,7 @@ describe('accounts created by an administrator', () => {
 });
 
 const suspend = (as: TestUser, id: string, suspended = true) => as.agent.put(`/api/admin/users/${id}/suspension`).send({ suspended });
+const pay = (as: TestUser, id: string, paidUntil: unknown) => as.agent.put(`/api/admin/users/${id}/payment`).send({ paidUntil });
 const remove = (as: TestUser, id: string) => as.agent.delete(`/api/admin/users/${id}`);
 
 describe('suspending and deleting users', () => {
@@ -174,6 +175,7 @@ describe('administration', () => {
       await create(user, 'x@example.com'),
       await renew(user, user.id),
       await suspend(user, admin.id),
+      await pay(user, user.id, '2027-12-31'),
       await remove(user, admin.id),
     ];
     for (const res of attempts) expect([res.status, res.body.error.code]).toEqual([403, 'ADMIN_ONLY']);
@@ -230,6 +232,18 @@ describe('administration', () => {
     const line = logs().split('\n').find((entry) => entry.includes('plan assigned'))!;
     expect(JSON.parse(line)).toMatchObject({ adminId: admin.id, userId: user.id, planId: 'pro' });
     expect(logs()).not.toContain(email);
+  });
+
+  it('records until when a user has paid, which a change of plan keeps', async () => {
+    const paidUntil = async (res: PromiseLike<{ body: { data: unknown } }>) => adminUserSchema.parse((await res).body.data).paidUntil;
+    expect(await paidUntil(assign(admin, user.id, 'basic'))).toBeNull();
+    expect(await paidUntil(pay(admin, user.id, '2027-12-31'))).toBe('2027-12-31');
+    expect(await paidUntil(assign(admin, user.id, 'pro'))).toBe('2027-12-31');
+    expect(await paidUntil(pay(admin, user.id, null))).toBeNull();
+    for (const wrong of ['2027-02-30', 'soon', undefined]) {
+      expect((await pay(admin, user.id, wrong)).body.error.code).toBe('VALIDATION_FAILED');
+    }
+    expect((await pay(admin, randomUUID(), '2027-12-31')).status).toBe(404);
   });
 
   it('refuses unknown users, plans and addresses', async () => {

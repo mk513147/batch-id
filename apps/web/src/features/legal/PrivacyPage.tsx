@@ -11,7 +11,7 @@ import { plansQuery } from '../account/account-api.ts';
 import { authOptionsQuery } from '../auth/auth-api.ts';
 
 /** Change this together with the text. */
-const UPDATED = '27 December 2026';
+const UPDATED = '28 December 2026';
 
 /** Everyone can open it, also without an account. What it says must match docs/STORAGE_AND_RETENTION.md. */
 export function PrivacyPage() {
@@ -83,7 +83,7 @@ export function PrivacyPage() {
           <Section id="account" title="Your account">
             <List>
               <li>
-                <strong>Email address, plan and numbers.</strong> We keep your email address, when you joined, your plan, the photo sizes
+                <strong>Email address, plan and numbers.</strong> We keep your email address, when you joined, your plan and until when it is paid, the photo sizes
                 you add and how many photos you save each month.
               </li>
               <li>

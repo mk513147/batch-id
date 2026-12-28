@@ -290,7 +290,7 @@ describe('changing photos', () => {
 });
 
 describe('backgrounds', () => {
-  const paid = { ...account, plan: plan('basic', { maxBackgroundsPerPeriod: null, fullBackgrounds: true, outputFormats: ['jpeg', 'png'] }) };
+  const paid = { ...account, plan: plan('pro', { maxBackgroundsPerPeriod: null, fullBackgrounds: true, singleBackgrounds: true, outputFormats: ['jpeg', 'png'] }) };
   const free = (backgrounds: number) => ({ ...account, usage: { ...account.usage, backgrounds } });
   async function prepared(seeds: number[], options: Parameters<typeof setup>[1] = { account: paid }, photos: Photo[] = []) {
     const t = setup(photos, options);
@@ -380,7 +380,7 @@ describe('backgrounds', () => {
     await t.workspace.save(JPEG);
     expect(t.deps.send).not.toHaveBeenCalled();
     expect(t.views()[0]!.saveFailed).toBe(true);
-    t.workspace.keepBackground(print(1), true);
+    t.workspace.setPhotoBackground(print(1), null);
     await t.workspace.save(JPEG);
     expect(t.deps.send.mock.lastCall![1].details.background).toBeNull();
   });
@@ -403,10 +403,10 @@ describe('backgrounds', () => {
     await settled(t);
     const chosen = () => t.views().map((photo) => photo.background !== null);
     expect(chosen()).toEqual([true, true, false]);
-    t.workspace.keepBackground(print(3), false);
+    t.workspace.setPhotoBackground(print(3), '#ffffff');
     expect(chosen()).toEqual([true, true, false]);
-    t.workspace.keepBackground(print(1), true);
-    t.workspace.keepBackground(print(3), false);
+    t.workspace.setPhotoBackground(print(1), null);
+    t.workspace.setPhotoBackground(print(3), '#ffffff');
     expect(chosen()).toEqual([false, true, true]);
     // Photos added later get what is left, which is nothing.
     await t.workspace.add([fileOf(4)]);
@@ -424,6 +424,73 @@ describe('backgrounds', () => {
     await settled(t);
     expect(t.views().map((photo) => photo.background?.colour)).toEqual(['#ffffff', undefined]);
     expect(t.unsaved()).toBe(0);
+  });
+
+  it('gives single photos their own background, without new cutouts', async () => {
+    const t = await prepared([1, 2, 3]);
+    t.workspace.setBackground('#ffffff');
+    await t.workspace.prepare(SMALL);
+    await settled(t);
+    const colours = () => t.views().map((photo) => photo.background?.colour);
+    t.workspace.setPhotoBackground(print(2), '#c62828');
+    t.workspace.setPhotoBackground(print(3), 'transparent');
+    expect(colours()).toEqual(['#ffffff', '#c62828', 'transparent']);
+    await t.workspace.save(JPEG);
+    const sent = new Map(t.deps.send.mock.calls.map(([fingerprint, { details }]) => [fingerprint, [details.background?.colour, details.format]]));
+    expect([1, 2, 3].map((seed) => sent.get(print(seed)))).toEqual([['#ffffff', 'jpeg'], ['#c62828', 'jpeg'], ['transparent', 'png']]);
+    expect(t.unsaved()).toBe(0);
+    expect(remover.cut).toHaveBeenCalledTimes(3);
+    // The batch leaves them alone, until the user wants one background for all.
+    t.workspace.setBackground('#3f7fd6');
+    expect(colours()).toEqual(['#3f7fd6', '#c62828', 'transparent']);
+    t.workspace.setBackground('#3f7fd6', true);
+    expect(colours()).toEqual(['#3f7fd6', '#3f7fd6', '#3f7fd6']);
+  });
+
+  it('lets other plans choose only between the original and the background of the batch', async () => {
+    const t = await prepared([1, 2], { account: { ...paid, plan: { ...paid.plan, singleBackgrounds: false } } });
+    await t.workspace.prepare(SMALL);
+    const colours = () => t.views().map((photo) => photo.background?.colour);
+    t.workspace.setPhotoBackground(print(1), '#c62828');
+    expect(colours()).toEqual([undefined, undefined]);
+    t.workspace.setBackground('#3f7fd6');
+    t.workspace.setPhotoBackground(print(1), '#c62828');
+    t.workspace.setPhotoBackground(print(2), null);
+    expect(colours()).toEqual(['#3f7fd6', undefined]);
+    t.workspace.setPhotoBackground(print(2), '#3f7fd6');
+    expect(colours()).toEqual(['#3f7fd6', '#3f7fd6']);
+  });
+
+  it('gives one photo a background while the batch keeps its own, also after saving', async () => {
+    const t = await prepared([1, 2]);
+    await t.workspace.prepare(SMALL);
+    t.workspace.setPhotoBackground(print(1), '#c62828');
+    await settled(t);
+    await t.workspace.save(JPEG);
+    expect(remover.cut).toHaveBeenCalledTimes(1);
+    expect(t.views().map((photo) => photo.background?.colour)).toEqual(['#c62828', undefined]);
+    expect(t.unsaved()).toBe(0);
+  });
+
+  it('brings back different backgrounds, and uses the most common one for new photos', async () => {
+    const crop = { centreX: 1000, centreY: 1500, width: (1000 * 413) / 531, height: 1000, angle: 0 };
+    const stored = ['#c62828', '#ffffff', '#ffffff'].map((colour, index) =>
+      photoOf({ fingerprint: print(index + 1), crop, background: { colour, improved: false } }),
+    );
+    const t = await prepared([1, 2, 3, 4], undefined, stored);
+    expect(t.views().map((photo) => photo.background?.colour)).toEqual(['#c62828', '#ffffff', '#ffffff', '#ffffff']);
+  });
+
+  it('counts single backgrounds against the monthly allowance, and keeps them before others', async () => {
+    const t = await prepared([1, 2, 3], { account: { ...free(9), plan: plan('free', { singleBackgrounds: true }) } });
+    await t.workspace.prepare(SMALL);
+    t.workspace.setPhotoBackground(print(3), '#ffffff');
+    t.workspace.setPhotoBackground(print(1), '#ffffff');
+    const chosen = () => t.views().map((photo) => photo.background !== null);
+    expect(chosen()).toEqual([false, false, true]);
+    expect([1, 3].map((seed) => t.workspace.canReplaceBackground(print(seed)))).toEqual([false, true]);
+    t.workspace.setBackground('#ffffff');
+    expect(chosen()).toEqual([false, false, true]);
   });
 
   it('saves transparent photos as PNG', async () => {

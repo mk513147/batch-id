@@ -25,6 +25,8 @@ export const adminUserSchema = z.object({
   /** Cannot use the application until an administrator allows it again. */
   isSuspended: z.boolean(),
   planId: z.string(),
+  /** Last day the user has paid for, as an administrator recorded it. Null: no payment. */
+  paidUntil: z.iso.date().nullable(),
   /** This month, including photos being saved. */
   used: z.number().int(),
   maxImagesPerPeriod: z.number().int(),
@@ -48,5 +50,6 @@ export const createUserInputSchema = z.object({ email: emailSchema, planId: z.st
 export const newPasswordResultSchema = z.object({ user: adminUserSchema, password: z.string() });
 export type NewPasswordResult = z.infer<typeof newPasswordResultSchema>;
 
+export const paymentInputSchema = z.object({ paidUntil: z.iso.date().nullable() });
 export const suspendInputSchema = z.object({ suspended: z.boolean() });
 export const deletedUserSchema = z.object({ id: z.uuid() });

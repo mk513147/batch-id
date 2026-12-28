@@ -1,4 +1,4 @@
-import { hasEnoughPixels, type Background, type Batch, type Crop, type OutputFormat, type PhotoFlag, type Preset, type Size } from '@batch-id/contracts';
+import { hasEnoughPixels, TRANSPARENT, type Background, type Batch, type Crop, type OutputFormat, type PhotoFlag, type Preset, type Size } from '@batch-id/contracts';
 import type { Face } from '../../processing/faces.ts';
 import type { FileProblem, OpenedPhoto } from './open-file.ts';
 
@@ -36,8 +36,8 @@ export interface LocalPhoto extends OpenedPhoto {
   skipped: boolean;
   /** Whether its finished photo could not be made. */
   saveFailed: boolean;
-  /** Whether this photo keeps its original background when the others get a new one. */
-  keepsBackground: boolean;
+  /** A background only for this photo, or null for its original one. Undefined: the same as the batch. */
+  background: string | null | undefined;
   /** Whether the user asked for the more careful cutout. */
   improved: boolean;
   cutout: Cutout | null;
@@ -81,9 +81,23 @@ export interface LocalWork {
   background?: string | null | undefined;
 }
 
-/** The background of the batch: what was chosen in this tab, or else what photos were saved with. */
-export const backgroundOf = (batch: Batch, { background }: Pick<LocalWork, 'background'>): string | null =>
-  background !== undefined ? background : (batch.photos.find((photo) => photo.output && photo.background)?.background?.colour ?? null);
+/** The background of the batch: what was chosen in this tab, or else what most photos were saved with. */
+export function backgroundOf(batch: Batch, { background }: Pick<LocalWork, 'background'>): string | null {
+  if (background !== undefined) return background;
+  const counts = new Map<string | null, number>();
+  for (const photo of batch.photos) {
+    const colour = photo.background?.colour ?? null;
+    if (photo.output) counts.set(colour, (counts.get(colour) ?? 0) + 1);
+  }
+  const originals = counts.get(null) ?? 0;
+  counts.delete(null);
+  const [most] = [...counts].toSorted(([, a], [, b]) => b - a);
+  return most && most[1] >= originals ? most[0] : null;
+}
+
+/** The background a photo gets: its own, or else that of the batch. */
+export const colourOf = ({ background }: Pick<LocalPhoto, 'background'>, ofBatch: string | null): string | null =>
+  background === undefined ? ofBatch : background;
 
 const isSameBackground = (a: Background | null, b: Background | null) => a?.colour === b?.colour && a?.improved === b?.improved;
 
@@ -93,7 +107,7 @@ export const currentCutout = ({ prepared, cutout, improved }: LocalPhoto): Cutou
 
 export function viewPhotos(batch: Batch, work: LocalWork): PhotoView[] {
   const { photos, order, preset } = work;
-  const colour = backgroundOf(batch, work);
+  const ofBatch = backgroundOf(batch, work);
   const local = new Map(photos.map((photo) => [photo.fingerprint, photo]));
   const stored = new Map(batch.photos.map((photo) => [photo.fingerprint, photo]));
   const size = preset ?? batch.preset;
@@ -105,7 +119,8 @@ export function viewPhotos(batch: Batch, work: LocalWork): PhotoView[] {
     const prepared = mine?.prepared ?? null;
     const flags = prepared ? [...prepared.flags] : [];
     if (prepared && size && !hasEnoughPixels(prepared.crop, size)) flags.push('low_resolution');
-    const background = mine ? (colour && !mine.keepsBackground ? { colour, improved: mine.improved } : null) : (theirs!.background ?? null);
+    const colour = mine ? colourOf(mine, ofBatch) : null;
+    const background = mine ? (colour ? { colour, improved: mine.improved } : null) : (theirs!.background ?? null);
     const cutout = mine && background ? currentCutout(mine) : null;
     const cutoutFailed = Boolean(mine?.cutoutFailed && background);
     if (cutoutFailed || cutout?.clear === false) flags.push('unclear_background');
@@ -149,9 +164,13 @@ export interface SaveChoices {
   enlarge: boolean;
 }
 
+/** The format a photo is saved in. JPEG files cannot be transparent. */
+export const formatOf = ({ background }: Pick<PhotoView, 'background'>, format: OutputFormat): OutputFormat =>
+  background?.colour === TRANSPARENT ? 'png' : format;
+
 /** What saving would do. `small` photos are left out unless the user agrees to enlarge them. */
 export function planSave(photos: PhotoView[], { format, enlarge }: SaveChoices) {
-  const open = photos.filter((photo) => isIncluded(photo) && !(photo.saved && photo.finished?.format === format));
+  const open = photos.filter((photo) => isIncluded(photo) && !(photo.saved && photo.finished?.format === formatOf(photo, format)));
   const small = open.filter((photo) => photo.flags.includes('low_resolution') && !photo.saved);
   return { small, toSave: enlarge ? open : open.filter((photo) => !small.includes(photo)) };
 }

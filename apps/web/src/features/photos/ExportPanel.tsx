@@ -1,4 +1,4 @@
-import { MAX_DOWNLOAD_BYTES, TRANSPARENT, type OutputFormat } from '@batch-id/contracts';
+import { MAX_DOWNLOAD_BYTES, type OutputFormat } from '@batch-id/contracts';
 import { useSuspenseQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Button, buttonClass } from '../../components/Button.tsx';
@@ -7,7 +7,7 @@ import { Toggle } from '../../components/Toggle.tsx';
 import { accountQuery } from '../account/account-api.ts';
 import { formatPhotos as photosText } from '../../lib/format.ts';
 import { DownloadLink } from '../batches/DownloadLink.tsx';
-import { backgroundOf, isIncluded, needsCutout, planSave } from '../workspace/photo-view.ts';
+import { formatOf, isIncluded, needsCutout, planSave } from '../workspace/photo-view.ts';
 import { useWorkspace } from '../workspace/use-workspace.ts';
 import { batchDownload } from './photo-api.ts';
 
@@ -18,15 +18,17 @@ const FORMAT_TEXT: Record<OutputFormat, string> = {
 
 /** Saves the finished photos, then offers them for download. */
 export function ExportPanel() {
-  const { batch, workspace, state, photos, preset } = useWorkspace();
+  const { batch, workspace, photos, preset } = useWorkspace();
   const { outputFormats } = useSuspenseQuery(accountQuery).data.plan;
-  const [chosenFormat, setFormat] = useState<OutputFormat>(outputFormats[0] ?? 'jpeg');
+  const [format, setFormat] = useState<OutputFormat>(outputFormats[0] ?? 'jpeg');
   const [enlarge, setEnlarge] = useState(false);
-  const transparent = backgroundOf(batch, state) === TRANSPARENT;
-  const format = transparent ? 'png' : chosenFormat;
 
   const finished = photos.filter((photo) => photo.finished);
-  const hasOriginals = photos.some(isIncluded);
+  const included = photos.filter(isIncluded);
+  const hasOriginals = included.length > 0;
+  // Whatever the user chooses, transparent photos are PNG files.
+  const transparent = included.filter((photo) => formatOf(photo, 'jpeg') === 'png').length;
+  const allTransparent = transparent === included.length;
   if (!preset || (!hasOriginals && finished.length === 0)) return null;
   const { small, toSave } = planSave(photos, { format, enlarge });
   const unchecked = toSave.filter((photo) => photo.status === 'needs_review').length;
@@ -42,8 +44,13 @@ export function ExportPanel() {
           it.
         </p>
       )}
-      {hasOriginals && transparent && <p>Saved as PNG files, because JPEG files cannot be transparent.</p>}
-      {hasOriginals && !transparent && outputFormats.length > 1 && (
+      {transparent > 0 && format !== 'png' && (
+        <p>
+          {allTransparent ? 'Saved as PNG files' : `${photosText(transparent)} with a transparent background saved as PNG`}, because JPEG
+          files cannot be transparent.
+        </p>
+      )}
+      {hasOriginals && !allTransparent && outputFormats.length > 1 && (
         <label className="block">
           <span className="block font-semibold">File format</span>
           <select className="field mt-2" value={format} onChange={(event) => setFormat(event.target.value as OutputFormat)}>

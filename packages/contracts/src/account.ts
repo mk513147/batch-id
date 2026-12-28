@@ -18,6 +18,8 @@ export const planSchema = z.object({
   maxBackgroundsPerPeriod: z.number().int().nullable(),
   /** Whether backgrounds can be other than white, and cutouts improved. */
   fullBackgrounds: z.boolean(),
+  /** Whether single photos can have another background colour than their batch. */
+  singleBackgrounds: z.boolean(),
   /** Whether users can choose this plan themselves. */
   selfService: z.boolean(),
   prices: z.object({ inr: pricesSchema, usd: pricesSchema }),

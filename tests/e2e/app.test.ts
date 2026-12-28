@@ -145,9 +145,9 @@ it('replaces backgrounds on this computer while photos are checked', async () =>
   await page.getByText('White', { exact: true }).click();
   await see(/Removing backgrounds: \d photos? left/);
   await expect.poll(() => page.locator('li img[src^="blob:"][style*="background"]').count(), { timeout: 50_000 }).toBe(2);
-  expect(await page.getByRole('radio', { name: 'Blue' }).isDisabled()).toBe(true);
+  expect(await page.getByRole('radio', { name: 'Blue', exact: true }).isDisabled()).toBe(true);
   // Only one of the two keeps the new background.
-  await button(/^Keep the original background of 010d/).click();
+  await page.getByRole('radio', { name: /^Original background for 010d/ }).check({ force: true });
   await expect.poll(() => page.locator('li img[src^="blob:"][style*="background"]').count()).toBe(1);
   if (process.env.SCREENSHOTS) await page.screenshot({ path: `${process.env.SCREENSHOTS}/batch.png`, fullPage: true });
 });
@@ -239,6 +239,11 @@ it('shows the admin page only to administrators', async () => {
   await page.getByLabel(`Plan of ${email}`).selectOption('basic');
   await button('Change plan').click();
   await see(/2 of 1,?000 photos this month/);
+  await button(`Record a payment of ${email}`).click();
+  await button('Add 1 year').click();
+  await button('Save').click();
+  await see(/^Paid, 36[56] days left/);
+  if (process.env.SCREENSHOTS) await page.screenshot({ path: `${process.env.SCREENSHOTS}/admin.png`, fullPage: true });
   await page.getByLabel(`Plan of ${email}`).selectOption('free');
   await button('Change plan').click();
   await see('2 of 50 photos this month');
@@ -259,6 +264,19 @@ it('lets administrators create accounts for others', async () => {
   await guest.getByText('50 left').waitFor();
   await other.close();
   await button('Done').click();
+});
+
+it('shows all plans on a laptop without scrolling', async () => {
+  const laptop = await context.newPage();
+  await laptop.setViewportSize({ width: 1366, height: 650 });
+  await laptop.goto(`${ORIGIN}/plans`);
+  await laptop.getByRole('heading', { name: 'Pro' }).waitFor();
+  await laptop.getByRole('button', { name: 'Contact us to get Pro' }).waitFor();
+  expect(await laptop.content()).not.toContain('help@example.com');
+  await laptop.waitForTimeout(500);
+  if (process.env.SCREENSHOTS) await laptop.screenshot({ path: `${process.env.SCREENSHOTS}/plans.png` });
+  expect(await laptop.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)).toBeLessThanOrEqual(0);
+  await laptop.close();
 });
 
 it('fits a small phone', async () => {

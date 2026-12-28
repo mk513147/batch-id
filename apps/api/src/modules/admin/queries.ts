@@ -27,7 +27,7 @@ export async function getOverview(db: Database): Promise<AdminOverview> {
 const USER_JSON = `jsonb_build_object(
   'id', u.id, 'email', u.email, 'joinedAt', u.created_at, 'isAdmin', u.is_admin, 'isManaged', u.is_managed,
   'isSuspended', u.suspended_at IS NOT NULL,
-  'planId', p.id, 'maxImagesPerPeriod', p.max_images_per_period,
+  'planId', p.id, 'paidUntil', u.paid_until, 'maxImagesPerPeriod', p.max_images_per_period,
   'used', coalesce((SELECT r.used + r.reserved FROM app.usage_records r
                     WHERE r.user_id = u.id AND r.period_start = app.current_period()), 0),
   'openBatches', (SELECT count(*) FROM app.upload_batches b
@@ -61,6 +61,11 @@ export async function setSuspended(db: Database, userId: string, suspended: bool
     userId,
     suspended,
   ]);
+}
+
+/** Records until when a user has paid. Nothing happens by itself after that day. */
+export async function setPaidUntil(db: Database, userId: string, paidUntil: string | null): Promise<void> {
+  await db.query('UPDATE app.users SET paid_until = $2::date WHERE id = $1', [userId, paidUntil]);
 }
 
 export type DeleteUserOutcome = 'ok' | 'user_not_found' | 'is_admin';

@@ -39,7 +39,7 @@ export async function startSystem() {
     SUPABASE_SECRET_KEY: 'sb_secret_test',
     LOG_LEVEL: 'info',
     EMAIL_ENABLED: 'on',
-    CONTACT_URL: '',
+    CONTACT_URL: 'mailto:help@example.com',
     OPERATOR_NAME: 'Studio Example',
   };
   const envFile = join(folder, 'env');

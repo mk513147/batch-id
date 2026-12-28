@@ -10,6 +10,7 @@ const PLAN_JSON = `jsonb_build_object(
   'maxUnzippedBytes', p.max_unzipped_bytes, 'retentionDays', p.retention_days,
   'outputFormats', to_jsonb(p.output_formats), 'selfService', p.is_self_service,
   'maxBackgroundsPerPeriod', p.max_backgrounds_per_period, 'fullBackgrounds', p.full_backgrounds,
+  'singleBackgrounds', p.single_backgrounds,
   'prices', jsonb_build_object(
     'inr', jsonb_build_object('month', p.inr_per_month, 'year', p.inr_per_year),
     'usd', jsonb_build_object('month', p.usd_per_month, 'year', p.usd_per_year)))`;

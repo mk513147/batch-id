@@ -37,6 +37,9 @@ export const replacePassword = (userId: string) =>
 export const suspendUser = ({ userId, suspended }: { userId: string; suspended: boolean }) =>
   apiRequest(`/api/admin/users/${encodeURIComponent(userId)}/suspension`, adminUserSchema, { method: 'PUT', body: { suspended } });
 
+export const recordPayment = ({ userId, paidUntil }: { userId: string; paidUntil: string | null }) =>
+  apiRequest(`/api/admin/users/${encodeURIComponent(userId)}/payment`, adminUserSchema, { method: 'PUT', body: { paidUntil } });
+
 export const deleteUser = (userId: string) =>
   apiRequest(`/api/admin/users/${encodeURIComponent(userId)}`, deletedUserSchema, { method: 'DELETE' });
 

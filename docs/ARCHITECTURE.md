@@ -91,7 +91,7 @@ Rotation corrects the eye line only above 1 degree, and never when confidence is
 
 ## New backgrounds
 
-Only if the user chooses one. Starts when all photos are cropped, and goes on while the user checks them:
+Only if the user chooses one, for the whole batch or, on the Pro plan, for single photos. A photo's own background wins over that of the batch. Starts when all photos are cropped, and goes on while the user checks them:
 
 1. **Cut out the crop** in the size the model works with, about 512 pixels wide.
 2. **Find the person** with the model, in a worker of its own. One photo at a time, because the model uses several processor cores. This needs the `Cross-Origin-*` headers in `apps/web/public/_headers`; without them it still works, but slower.

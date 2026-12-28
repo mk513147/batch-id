@@ -100,7 +100,10 @@ describe('plans', () => {
     const replies = { 'GET /api/account': { data: account }, 'GET /api/plans': { data: [plan('free', { selfService: true }), plan('basic', { prices })] } };
     stubApi({ ...replies, 'GET /api/auth/options': contact('mailto:help@example.com') });
     renderAt('/plans');
-    const button = await screen.findByRole<HTMLAnchorElement>('link', { name: 'Contact us to get Basic' });
+    const opened = vi.spyOn(window, 'open').mockReturnValue(null);
+    await screen.findByRole('button', { name: 'Contact us to get Basic' });
+    // The address is nowhere on the page.
+    expect(document.body.innerHTML).not.toContain('help@example.com');
     fireEvent.click(screen.getByRole('radio', { name: '₹ INR' }));
     expect(screen.getByText('₹999')).toBeTruthy();
     expect(screen.getByText('per year, 44% less than monthly')).toBeTruthy();
@@ -108,15 +111,17 @@ describe('plans', () => {
     fireEvent.click(screen.getByRole('radio', { name: 'Monthly' }));
     expect(screen.getByText('$5')).toBeTruthy();
     expect(screen.getByText('per month')).toBeTruthy();
-    const mail = new URL(button.href);
+    click('Contact us to get Basic');
+    const mail = new URL(vi.mocked(openPage).mock.lastCall![0]);
     expect(mail.pathname).toBe('help@example.com');
     expect(mail.searchParams.get('body')).toBe('Hello, I would like the Basic plan of Batch ID, paid monthly ($5).\nMy account: user@example.com');
 
     cleanup();
     stubApi({ ...replies, 'GET /api/auth/options': contact('https://wa.me/123') });
     renderAt('/plans');
-    const chat = await screen.findByRole<HTMLAnchorElement>('link', { name: 'Contact us to get Basic' });
-    expect(chat.href).toMatch(/^https:\/\/wa\.me\/123\?text=Hello/);
+    fireEvent.click(await screen.findByRole('button', { name: 'Contact us to get Basic' }));
+    expect(opened.mock.lastCall).toEqual([expect.stringMatching(/^https:\/\/wa\.me\/123\?text=Hello/), '_blank', 'noopener']);
+    opened.mockRestore();
   });
 });
 

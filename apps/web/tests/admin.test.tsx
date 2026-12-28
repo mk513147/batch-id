@@ -1,6 +1,7 @@
 import type { AdminOverview, AdminUser } from '@batch-id/contracts';
 import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { addMonths, daysUntil, today } from '../src/features/admin/paid-days.ts';
 import { account, answer, click, plan, renderAt, stubApi, type } from './support.tsx';
 
 afterEach(() => {
@@ -17,6 +18,7 @@ const userOf = (email: string, overrides: Partial<AdminUser> = {}): AdminUser =>
   isManaged: false,
   isSuspended: false,
   planId: 'free',
+  paidUntil: null,
   used: 12,
   maxImagesPerPeriod: 50,
   openBatches: 1,
@@ -87,6 +89,52 @@ describe('admin page', () => {
     await waitFor(() => expect(screen.getByText(/^12 of 5.?000 photos this month$/)).toBeTruthy());
     expect(select.value).toBe('pro');
     expect(calls.find((call) => call.route === route)!.body).toEqual({ planId: 'pro' });
+  });
+
+  it('shows who has paid and for how long, and records payments', async () => {
+    const prices = { inr: { month: 399, year: 2999 }, usd: { month: 15, year: 119 } };
+    const day = (days: number) => new Date(Date.parse(today()) + days * 86_400_000).toISOString().slice(0, 10);
+    const ann = userOf('ann@example.com', { planId: 'pro' });
+    const others = [
+      userOf('ben@example.com', { planId: 'pro', paidUntil: day(12) }),
+      userOf('cid@example.com', { planId: 'pro', paidUntil: day(-3) }),
+      userOf('dan@example.com'),
+    ];
+    let users = [ann, ...others];
+    const route = `PUT /api/admin/users/${ann.id}/payment`;
+    const calls = stubApi({
+      ...common,
+      'GET /api/plans': { data: [plan('free'), plan('pro', { prices })] },
+      'GET /api/admin/users': () => ({ data: { users, next: null } }),
+      [route]: (init) => {
+        const paid = { ...ann, ...(JSON.parse(String(init.body)) as { paidUntil: string | null }) };
+        users = [paid, ...others];
+        return { data: paid };
+      },
+    });
+    renderAt('/admin');
+    expect(await screen.findByText('Not paid')).toBeTruthy();
+    expect(screen.getByText('Paid, 12 days left')).toBeTruthy();
+    expect(screen.getByText('Paid time ended 3 days ago')).toBeTruthy();
+    // Nothing to pay on the Free plan.
+    expect(screen.queryByRole('button', { name: 'Record a payment of dan@example.com' })).toBeNull();
+    click('Record a payment of ann@example.com');
+    click('Add 1 year');
+    click('Save');
+    const until = addMonths(today(), 12);
+    expect(await screen.findByText(`Paid, ${daysUntil(until)} days left`)).toBeTruthy();
+    expect(calls.find((call) => call.route === route)!.body).toEqual({ paidUntil: until });
+    // Paying early adds to what is left.
+    click('Record a payment of ben@example.com');
+    expect(screen.getByLabelText<HTMLInputElement>('Paid until').value).toBe(addMonths(day(12), 1));
+    click('Cancel');
+    click('Record a payment of ann@example.com');
+    click('Mark as not paid');
+    expect(await screen.findByText('Not paid')).toBeTruthy();
+  });
+
+  it('adds months without leaving out short ones', () => {
+    expect([addMonths('2027-01-31', 1), addMonths('2026-12-28', 1), addMonths('2028-02-29', 12)]).toEqual(['2027-02-28', '2027-01-28', '2029-02-28']);
   });
 
   it('suspends, allows again and deletes users, but not administrators', async () => {

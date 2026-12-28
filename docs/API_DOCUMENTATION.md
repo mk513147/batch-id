@@ -79,6 +79,7 @@ Photos are prepared in the browser, which saves finished ones in an `open` batch
 | `PUT /api/admin/users/:id/suspension` | `{ suspended }`. A suspended user gets `ACCOUNT_SUSPENDED` for every request that needs a session. Returns the user |
 | `DELETE /api/admin/users/:id` | Deletes the sign-in, the photos and then everything else. Returns `{ id }`. Administrators are refused with `USER_PROTECTED` here and for suspension |
 | `PUT /api/admin/users/:id/plan` | `{ planId }`. Assigns any plan. Returns the user |
+| `PUT /api/admin/users/:id/payment` | `{ paidUntil }`, a date like `2027-12-31`, or null for not paid. Only a record: the plan does not end by itself. Returns the user |
 
 All `/api/admin` endpoints require the session of an administrator and answer others with `ADMIN_ONLY`. All `/api/batches` endpoints require a session. Another user's batch is reported as `NOT_FOUND`.
 

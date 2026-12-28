@@ -492,9 +492,25 @@ describe('new backgrounds', () => {
     await waitFor(() => expect(screen.queryByText(/^Removing backgrounds/)).toBeNull());
     expect(remover.cut).toHaveBeenCalledTimes(2);
     expect(screen.getAllByRole('link', { name: 'Improve cutout (paid plans)' })).toHaveLength(2);
-    fireEvent.click(screen.getByRole('button', { name: 'Keep the original background of 1.png' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Remove the background of 1.png' }));
-    expect(await screen.findByRole('button', { name: 'Keep the original background of 1.png' })).toBeTruthy();
+    const ofPhoto = (name: string) => screen.getByRole<HTMLInputElement>('radio', { name: `${name} background for 1.png` });
+    expect(screen.queryByRole('radio', { name: 'Red background for 1.png' })).toBeNull();
+    fireEvent.click(ofPhoto('Original'));
+    await waitFor(() => expect(ofPhoto('Original').checked).toBe(true));
+    fireEvent.click(ofPhoto('White'));
+    await waitFor(() => expect(ofPhoto('White').checked).toBe(true));
+  });
+
+  it('gives one photo another colour, and all of them the same again', async () => {
+    const paid = plan('pro', { maxBackgroundsPerPeriod: null, fullBackgrounds: true, singleBackgrounds: true, outputFormats: ['jpeg', 'png'] });
+    await prepare([1, 2], { 'GET /api/account': { data: { ...account, plan: paid } } });
+    await chooseBackground('White');
+    const isRed = () => screen.getByRole<HTMLInputElement>('radio', { name: 'Red background for 2.png' }).checked;
+    fireEvent.click(screen.getByRole('radio', { name: 'Red background for 2.png' }));
+    expect(await screen.findByText(/^1 photo with a different background/)).toBeTruthy();
+    expect(isRed()).toBe(true);
+    expect(screen.getByRole<HTMLInputElement>('radio', { name: 'White background for 1.png' }).checked).toBe(true);
+    click('Use this background for all photos');
+    await waitFor(() => expect(isRed()).toBe(false));
   });
 
   it('asks before downloading the larger model, then improves the marked photo', async () => {

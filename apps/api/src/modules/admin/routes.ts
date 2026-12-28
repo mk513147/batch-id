@@ -2,6 +2,7 @@ import {
   adminUsersQuerySchema,
   choosePlanInputSchema,
   createUserInputSchema,
+  paymentInputSchema,
   suspendInputSchema,
   type NewPasswordResult,
 } from '@batch-id/contracts';
@@ -21,6 +22,7 @@ import {
   getUser,
   isAdmin,
   listUsers,
+  setPaidUntil,
   setSuspended,
 } from './queries.ts';
 
@@ -116,6 +118,19 @@ export function adminRoutes(authenticated: Authenticated, auth: SupabaseAuth, lo
       if (outcome === 'user_not_found') throw noSuchUser();
       if (outcome !== 'ok') throw noSuchPlan();
       logger.info({ adminId, userId, planId }, 'plan assigned by an administrator');
+      return getUser(db, userId);
+    }),
+  );
+
+  // Payments are arranged outside the application. This only keeps track of them.
+  router.put(
+    '/users/:userId/payment',
+    adminOnly(async ({ req, db, userId: adminId }) => {
+      const { userId } = parseInput(userParams, req.params);
+      const { paidUntil } = parseInput(paymentInputSchema, req.body);
+      if (!(await getUser(db, userId))) throw noSuchUser();
+      await setPaidUntil(db, userId, paidUntil);
+      logger.info({ adminId, userId, paidUntil }, 'payment recorded by an administrator');
       return getUser(db, userId);
     }),
   );

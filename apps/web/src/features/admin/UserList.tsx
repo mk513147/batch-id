@@ -12,6 +12,7 @@ import { accountQuery, plansQuery } from '../account/account-api.ts';
 import { AddUser } from './AddUser.tsx';
 import { ADMIN_KEY, assignPlan, deleteUser, replacePassword, suspendUser, usersQuery } from './admin-api.ts';
 import { NewPassword } from './NewPassword.tsx';
+import { Payment } from './Payment.tsx';
 
 const TYPING_PAUSE_MS = 300;
 
@@ -123,6 +124,7 @@ function UserRow({ user, plans }: { user: AdminUser; plans: Plan[] }) {
     });
     if (sure) assign.mutate({ userId: user.id, planId });
   };
+  const isPaidPlan = plans.some((plan) => plan.id === user.planId && (plan.prices.inr.month > 0 || plan.prices.usd.month > 0));
   const error = assign.error ?? suspend.error ?? remove.error ?? renew.error;
   return (
     <li className="grid gap-x-6 gap-y-3 border-b border-line py-5 md:grid-cols-12 md:items-center">
@@ -139,6 +141,7 @@ function UserRow({ user, plans }: { user: AdminUser; plans: Plan[] }) {
         <p className="text-sm text-graphite">
           {user.isManaged ? 'Added by an administrator' : 'Joined'} {formatDateTime(user.joinedAt)}
         </p>
+        {isPaidPlan && <Payment user={user} onRecorded={refresh} />}
       </div>
       <div className="md:col-span-4">
         <p className="tabular-nums">
