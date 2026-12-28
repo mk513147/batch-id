@@ -40,6 +40,7 @@ export const account: Account = {
   isAdmin: false,
   hasPassword: true,
   plan: plan('free'),
+  paidUntil: null,
   usage: { periodStart: '2026-12-01', periodEnd: '2027-01-01', used: 12, reserved: 3, usedByOthers: 0, backgrounds: 0 },
 };
 

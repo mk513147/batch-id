@@ -63,7 +63,7 @@ export async function setSuspended(db: Database, userId: string, suspended: bool
   ]);
 }
 
-/** Records until when a user has paid. Nothing happens by itself after that day. */
+/** Records until when a user has paid. After that day, cleanup moves them to the default plan. Null: the plan has no end. */
 export async function setPaidUntil(db: Database, userId: string, paidUntil: string | null): Promise<void> {
   await db.query('UPDATE app.users SET paid_until = $2::date WHERE id = $1', [userId, paidUntil]);
 }

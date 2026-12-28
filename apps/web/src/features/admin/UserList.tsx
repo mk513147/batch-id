@@ -141,7 +141,7 @@ function UserRow({ user, plans }: { user: AdminUser; plans: Plan[] }) {
         <p className="text-sm text-graphite">
           {user.isManaged ? 'Added by an administrator' : 'Joined'} {formatDateTime(user.joinedAt)}
         </p>
-        {isPaidPlan && <Payment user={user} onRecorded={refresh} />}
+        {(isPaidPlan || user.paidUntil) && <Payment user={user} canRecord={isPaidPlan} onRecorded={refresh} />}
       </div>
       <div className="md:col-span-4">
         <p className="tabular-nums">

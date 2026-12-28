@@ -4,8 +4,8 @@ import { useState } from 'react';
 import { TextButton } from '../../components/Button.tsx';
 import { ErrorNotice } from '../../components/ErrorNotice.tsx';
 import { formatDate, formatDays } from '../../lib/format.ts';
+import { addMonths, daysUntil, today } from '../../lib/paid-days.ts';
 import { recordPayment } from './admin-api.ts';
-import { addMonths, daysUntil, today } from './paid-days.ts';
 
 function Status({ paidUntil }: { paidUntil: string | null }) {
   if (paidUntil === null) return <span className="font-semibold text-amber-800">Not paid</span>;
@@ -19,8 +19,15 @@ function Status({ paidUntil }: { paidUntil: string | null }) {
   );
 }
 
-/** Whether a user on a paid plan has paid, and a form to record it. Payments are arranged outside the application. */
-export function Payment({ user, onRecorded }: { user: AdminUser; onRecorded: () => Promise<unknown> }) {
+interface PaymentProps {
+  user: AdminUser;
+  /** Only on a paid plan. After it has ended, a plan has to be chosen first. */
+  canRecord: boolean;
+  onRecorded: () => Promise<unknown>;
+}
+
+/** Whether a user has paid, and a form to record it. Payments are arranged outside the application. */
+export function Payment({ user, canRecord, onRecorded }: PaymentProps) {
   const [open, setOpen] = useState(false);
   const [date, setDate] = useState('');
   const record = useMutation({
@@ -39,7 +46,7 @@ export function Payment({ user, onRecorded }: { user: AdminUser; onRecorded: () 
         <span>
           <Status paidUntil={user.paidUntil} />
         </span>
-        {!open && (
+        {canRecord && !open && (
           <TextButton
             aria-label={`Record a payment of ${user.email}`}
             onClick={() => {
@@ -51,7 +58,7 @@ export function Payment({ user, onRecorded }: { user: AdminUser; onRecorded: () 
           </TextButton>
         )}
       </p>
-      {open && (
+      {canRecord && open && (
         <form
           aria-label={`Payment of ${user.email}`}
           className="mt-2 animate-enter rounded-control bg-mist p-4"
@@ -62,12 +69,13 @@ export function Payment({ user, onRecorded }: { user: AdminUser; onRecorded: () 
         >
           <label className="block font-semibold">
             Paid until
-            <input type="date" required className="field mt-1" value={date} onChange={(event) => setDate(event.target.value)} />
+            <input type="date" required min={today()} className="field mt-1" value={date} onChange={(event) => setDate(event.target.value)} />
           </label>
           <div className="flex flex-wrap gap-x-5">
             <TextButton onClick={() => setDate(addMonths(from, 1))}>Add 1 month</TextButton>
             <TextButton onClick={() => setDate(addMonths(from, 12))}>Add 1 year</TextButton>
           </div>
+          <p className="pb-2 text-pretty text-graphite">After this day, the user moves to the Free plan. While marked as not paid, the plan has no end.</p>
           <div className="flex flex-wrap gap-x-5 border-t border-line">
             <TextButton type="submit" busy={record.isPending && 'Saving…'}>
               Save

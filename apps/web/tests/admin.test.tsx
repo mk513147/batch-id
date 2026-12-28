@@ -1,7 +1,7 @@
 import type { AdminOverview, AdminUser } from '@batch-id/contracts';
 import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { addMonths, daysUntil, today } from '../src/features/admin/paid-days.ts';
+import { addMonths, daysUntil, today } from '../src/lib/paid-days.ts';
 import { account, answer, click, plan, renderAt, stubApi, type } from './support.tsx';
 
 afterEach(() => {
@@ -99,6 +99,7 @@ describe('admin page', () => {
       userOf('ben@example.com', { planId: 'pro', paidUntil: day(12) }),
       userOf('cid@example.com', { planId: 'pro', paidUntil: day(-3) }),
       userOf('dan@example.com'),
+      userOf('eve@example.com', { paidUntil: day(-1) }),
     ];
     let users = [ann, ...others];
     const route = `PUT /api/admin/users/${ann.id}/payment`;
@@ -116,7 +117,9 @@ describe('admin page', () => {
     expect(await screen.findByText('Not paid')).toBeTruthy();
     expect(screen.getByText('Paid, 12 days left')).toBeTruthy();
     expect(screen.getByText('Paid time ended 3 days ago')).toBeTruthy();
-    // Nothing to pay on the Free plan.
+    // Moved to the Free plan when the paid time was over. There is nothing to pay on it.
+    expect(screen.getByText('Paid time ended 1 day ago')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Record a payment of eve@example.com' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Record a payment of dan@example.com' })).toBeNull();
     click('Record a payment of ann@example.com');
     click('Add 1 year');

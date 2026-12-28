@@ -6,7 +6,7 @@ import { Choice } from '../../components/Choice.tsx';
 import { ErrorNotice } from '../../components/ErrorNotice.tsx';
 import { Icon } from '../../components/Icon.tsx';
 import { confirm } from '../../lib/confirm.ts';
-import { formatBytes, formatDays } from '../../lib/format.ts';
+import { formatBytes, formatDate, formatDays } from '../../lib/format.ts';
 import { openPage } from '../../lib/open-page.ts';
 import { authOptionsQuery } from '../auth/auth-api.ts';
 import { accountQuery, choosePlan, plansQuery } from './account-api.ts';
@@ -110,7 +110,7 @@ export function PlansPage() {
                 {current ? (
                   <p className="flex items-center gap-2 font-semibold">
                     <Icon name="check" className="size-5 text-cobalt" />
-                    <span>Your current plan</span>
+                    <span>Your current plan{account.paidUntil && !plan.selfService && `, paid until ${formatDate(account.paidUntil)}`}</span>
                   </p>
                 ) : plan.selfService ? (
                   <Button

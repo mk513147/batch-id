@@ -5,9 +5,11 @@ import type { ObjectStorage } from '../../storage/object-storage.ts';
 /** Limits for one run, which must fit in the time that Workers allows. The next run continues. */
 const MAX_BATCHES = 50;
 const MAX_FILES = 500;
+const MAX_USERS = 50;
 
 /**
- * Closes expired batches, deletes files whose time is up and releases what abandoned uploads were holding.
+ * Closes expired batches, deletes files whose time is up, releases what abandoned uploads were holding and ends
+ * plans whose paid time has passed.
  * Runs every minute. Several runs at the same time do not disturb each other.
  */
 export async function cleanUp(useDatabase: UseDatabase, storage: ObjectStorage, logger: Logger): Promise<void> {
@@ -22,6 +24,12 @@ export async function cleanUp(useDatabase: UseDatabase, storage: ObjectStorage, 
        ORDER BY expires_at LIMIT ${MAX_BATCHES}`,
     );
     for (const { id } of expired.rows) await db.query('SELECT app.close_batch($1)', [id]);
+
+    const unpaid = await db.query<{ id: string }>(`SELECT id FROM app.users_past_paid_time() id LIMIT ${MAX_USERS}`);
+    for (const { id } of unpaid.rows) {
+      const { rows } = await db.query<{ ended: boolean }>('SELECT app.end_paid_plan($1) AS ended', [id]);
+      if (rows[0]!.ended) logger.info({ userId: id }, 'paid plan ended');
+    }
 
     await deleteDueFiles(db, storage, logger);
     await finishDeletedBatches(db, logger);

@@ -1,6 +1,6 @@
 const DAY_MS = 86_400_000;
 
-/** The administrator's calendar day, like 2026-12-28. */
+/** The user's calendar day, like 2026-12-28. */
 export function today(): string {
   const now = new Date();
   return [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((part) => String(part).padStart(2, '0')).join('-');

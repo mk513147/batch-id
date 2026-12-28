@@ -31,7 +31,7 @@ A file therefore always has a deletion time until it is accepted, so an interrup
 
 ## Cleanup
 
-Cloudflare runs cleanup every minute (`triggers` in `apps/api/wrangler.jsonc`, code in `apps/api/src/modules/batches/cleanup.ts`). In development, `npm run dev:api` does the same while it runs. It closes expired batches, ends abandoned saves, returns their quota and deletes files whose time has come, up to 50 batches and 500 files a run. `stored_objects.deleted_at` is set only after storage confirms the deletion. Failures are retried after 1 minute, then at growing intervals up to 6 hours.
+Cloudflare runs cleanup every minute (`triggers` in `apps/api/wrangler.jsonc`, code in `apps/api/src/modules/batches/cleanup.ts`). In development, `npm run dev:api` does the same while it runs. It closes expired batches, ends abandoned saves, returns their quota, ends plans whose paid time has passed and deletes files whose time has come, up to 50 batches and 500 files a run. `stored_objects.deleted_at` is set only after storage confirms the deletion. Failures are retried after 1 minute, then at growing intervals up to 6 hours.
 
 ## Retention policy
 

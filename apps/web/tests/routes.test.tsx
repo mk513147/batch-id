@@ -22,6 +22,16 @@ describe('dashboard', () => {
     expect(screen.getByText('user@example.com')).toBeTruthy();
   });
 
+  it('says until when a plan is paid, and when it has ended', async () => {
+    stubApi({ 'GET /api/account': { data: { ...account, plan: plan('pro'), paidUntil: '2099-03-05' } } });
+    renderAt('/dashboard');
+    expect(await screen.findByText(/Paid until .*2099/)).toBeTruthy();
+    cleanup();
+    stubApi({ 'GET /api/account': { data: { ...account, plan: plan('free', { selfService: true }), paidUntil: '2026-01-05' } } });
+    renderAt('/dashboard');
+    expect(await screen.findByText(/Your paid plan ended after .*2026/)).toBeTruthy();
+  });
+
   it('never shows negative quota after a downgrade', async () => {
     const usage = { ...account.usage, used: 400 };
     stubApi({ 'GET /api/account': { data: { ...account, usage } } });

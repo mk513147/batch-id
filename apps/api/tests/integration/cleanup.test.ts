@@ -56,6 +56,46 @@ const rowsLeft = async () =>
     )
   )[0]!.count;
 
+describe('paid plans', () => {
+  const setPlan = (plan: string) => sql("SELECT app.set_plan($1, $2, 'admin')", [user.id, plan]);
+  const paidUntil = (days: number | null) =>
+    sql("UPDATE app.users SET paid_until = (now() AT TIME ZONE 'UTC')::date + $2::integer WHERE id = $1", [user.id, days]);
+  const active = async () => (await sql('SELECT plan_id, source FROM app.subscriptions WHERE user_id = $1 AND ended_at IS NULL', [user.id]))[0];
+
+  it('end after the last paid day, and never without one', async () => {
+    await setPlan('pro');
+    for (const days of [null, 0, 30]) {
+      await paidUntil(days);
+      await run();
+      expect(await active(), String(days)).toEqual({ plan_id: 'pro', source: 'admin' });
+    }
+    await paidUntil(-1);
+    await run();
+    expect(await active()).toEqual({ plan_id: 'free', source: 'expired' });
+    // Photos stay as long as was promised when the batch was made.
+    expect(await status()).toBe('open');
+    await run();
+    expect(await sql('SELECT 1 FROM app.subscriptions WHERE user_id = $1', [user.id])).toHaveLength(3);
+  });
+
+  it('can be given again after they have ended', async () => {
+    await setPlan('basic');
+    await paidUntil(-10);
+    await run();
+    await setPlan('pro');
+    await run();
+    expect(await active()).toEqual({ plan_id: 'pro', source: 'admin' });
+    expect(await sql('SELECT paid_until FROM app.users WHERE id = $1', [user.id])).toEqual([{ paid_until: null }]);
+  });
+
+  it('do not end if a payment arrives at the last moment', async () => {
+    await setPlan('pro');
+    await paidUntil(30);
+    expect(await sql('SELECT app.end_paid_plan($1) AS ended', [user.id])).toEqual([{ ended: false }]);
+    expect((await active())!.plan_id).toBe('pro');
+  });
+});
+
 describe('cleanup', () => {
   it('deletes the files of an expired batch and everything known about its photos', async () => {
     await save(2);

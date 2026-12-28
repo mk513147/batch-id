@@ -122,7 +122,7 @@ export function adminRoutes(authenticated: Authenticated, auth: SupabaseAuth, lo
     }),
   );
 
-  // Payments are arranged outside the application. This only keeps track of them.
+  // Payments are arranged outside the application. This sets when the plan ends.
   router.put(
     '/users/:userId/payment',
     adminOnly(async ({ req, db, userId: adminId }) => {

@@ -3,6 +3,7 @@ import { useSuspenseQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import { PageHeader } from '../../components/PageHeader.tsx';
 import { formatDate, formatDays } from '../../lib/format.ts';
+import { daysUntil } from '../../lib/paid-days.ts';
 import { RecentBatches } from '../batches/RecentBatches.tsx';
 import { NewBatchButton } from '../uploads/NewBatchButton.tsx';
 import { accountQuery } from './account-api.ts';
@@ -10,7 +11,7 @@ import { QuotaGrid } from './QuotaGrid.tsx';
 
 export function DashboardPage() {
   const account = useSuspenseQuery(accountQuery).data;
-  const { plan, usage } = account;
+  const { plan, paidUntil, usage } = account;
   const available = Math.max(0, photosLeft(account));
 
   return (
@@ -68,6 +69,8 @@ export function DashboardPage() {
           </h2>
           <p className="grow text-graphite">
             Up to {plan.maxImagesPerBatch} photos per batch, kept for {formatDays(plan.retentionDays)}
+            {paidUntil && !plan.selfService && `. Paid until ${formatDate(paidUntil)}`}
+            {paidUntil && plan.selfService && daysUntil(paidUntil) < 0 && `. Your paid plan ended after ${formatDate(paidUntil)}`}
           </p>
           <Link className="text-link inline-flex min-h-11 items-center" to="/plans">
             Compare plans

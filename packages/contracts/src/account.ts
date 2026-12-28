@@ -34,6 +34,8 @@ export const accountSchema = z.object({
   /** Whether the user can sign in with a password, and not only with Google. */
   hasPassword: z.boolean(),
   plan: planSchema,
+  /** Last day a paid plan is paid for. In the past: the plan has ended. Null: no end is known. */
+  paidUntil: z.iso.date().nullable(),
   usage: z.object({
     /** First day of this quota month and of the next, in UTC. */
     periodStart: z.iso.date(),

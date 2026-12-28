@@ -16,7 +16,7 @@ The schema is defined by the files in `db/migrations`. All tables are in the `ap
 | Table | Purpose |
 |---|---|
 | `plans` | Limits, retention and output formats |
-| `users` | One row per Supabase Auth user, with the same ID. `is_admin` opens the admin page and is set only from the command line. `is_managed` marks accounts created by an administrator. `paid_until` is the last day paid for, as an administrator recorded it. `suspended_at` blocks a user, and `deleted_at` starts the deletion |
+| `users` | One row per Supabase Auth user, with the same ID. `is_admin` opens the admin page and is set only from the command line. `is_managed` marks accounts created by an administrator. `paid_until` is the last day paid for (UTC), as an administrator recorded it. The plan ends after it. `suspended_at` blocks a user, and `deleted_at` starts the deletion |
 | `subscriptions` | Plan history. At most one active row per user |
 | `usage_records` | Photos used and reserved per user and calendar month (UTC) |
 | `quota_reservations` | Quota held for one photo while it is being saved, and what was charged. `device_id` is the random ID of the browser, kept only for accounts that share the free allowance. `background_period` is the month in which the photo was first saved with a new background |
@@ -38,6 +38,7 @@ Composite foreign keys such as `(batch_id, user_id)` stop a row from pointing at
 | `finish_deleted_users` | Removes what is left of users deleted a day ago, once their files are gone |
 | `set_plan` | The only way to change a plan. Payment integration would call it with a new `source` |
 | `add_managed_user` | Records an account that an administrator created in Supabase |
+| `end_paid_plan` | Moves a user whose paid time has passed to the default plan. `users_past_paid_time` finds them |
 | `shares_allowance` | Whether an account shares the free allowance of its browser: it is on the default plan and no administrator created it |
 | `used_by_others` | Photos other accounts took from the allowance shared in a browser this month |
 | `reserve_quota` | Checks the batch and month limits, and the shared free allowance, and holds quota for one photo |
@@ -75,4 +76,4 @@ UPDATE app.plans SET max_images_per_period = 100 WHERE id = 'free';
 
 `max_backgrounds_per_period` limits new backgrounds a month; null means all photos. `full_backgrounds` allows other colours than white, transparency and improved cutouts. `single_backgrounds` allows single photos another colour than their batch. Only the web app checks this one: the API sees one photo at a time, and a batch whose background was just changed looks the same.
 
-Prices are in the same row (`inr_per_month`, `inr_per_year`, `usd_per_month`, `usd_per_year`), in whole rupees and dollars. They are only shown on the Plans page. Payment is arranged with the user outside the application, and an administrator then assigns the plan and records until when it is paid. It does not end by itself.
+Prices are in the same row (`inr_per_month`, `inr_per_year`, `usd_per_month`, `usd_per_year`), in whole rupees and dollars. They are only shown on the Plans page. Payment is arranged with the user outside the application, and an administrator then assigns the plan and records until when it is paid. After that day, cleanup moves the user to the default plan. A plan without a recorded payment has no end.

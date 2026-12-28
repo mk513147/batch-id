@@ -74,6 +74,7 @@ Consequences:
 | 2026-12-27 | Prices on the Plans page, but no payment in the application. Users write to us, and an administrator assigns the plan | Enough for the first customers. Online payment and plans that end by themselves come later |
 | 2026-12-27 | Backgrounds are replaced in the browser, with MODNet for every photo and BiRefNet lite only for photos the user picks | Originals still never leave the computer, and it costs nothing per photo. The large model gives better cutouts but is 192 MB and several times slower |
 | 2026-12-27 | The background models run on the processor, not the graphics card | On a tested Intel graphics card, MODNet gave cutouts with holes and no error |
+| 2026-12-28 | Plans end after the last paid day that an administrator recorded, and only then | Nobody has to keep track. Without a recorded date a plan goes on, so nobody loses theirs by an oversight |
 | 2026-12-27 | New backgrounds are part of the plans, without credits. Free has a small monthly number | They cost us almost nothing, so they are a reason to choose a paid plan, not something to meter |
 
 ## Photo analysis

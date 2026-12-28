@@ -25,7 +25,7 @@ export const adminUserSchema = z.object({
   /** Cannot use the application until an administrator allows it again. */
   isSuspended: z.boolean(),
   planId: z.string(),
-  /** Last day the user has paid for, as an administrator recorded it. Null: no payment. */
+  /** Last day the user has paid for, as an administrator recorded it. The plan ends after it. Null: no payment, and no end. */
   paidUntil: z.iso.date().nullable(),
   /** This month, including photos being saved. */
   used: z.number().int(),
