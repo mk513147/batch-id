@@ -2,7 +2,7 @@ import type { Crop, OutputFormat, Size } from '@batch-id/contracts';
 import { type Analysis, analysePhoto, type CropRules } from './analysis.ts';
 import { FaceFinder } from './faces.ts';
 import { PhotoError } from './photo-file.ts';
-import { renderPhoto } from './render.ts';
+import { renderPhoto, renderView } from './render.ts';
 
 /** Enough detail for the face models, whose inputs are at most 256 pixels wide, and for previews. */
 const WORKING_SIZE = 1280;
@@ -13,6 +13,8 @@ export interface AnalyseRequest {
   rules: CropRules;
   /** Chosen by the user: look only here. */
   area?: Crop | undefined;
+  /** Whether to give the view of the crop as well. */
+  withView?: boolean | undefined;
 }
 
 export type OutputOptions = Size & {
@@ -29,17 +31,24 @@ export interface RenderRequest {
   output: OutputOptions;
 }
 
-export type Request = { name: 'load' } | AnalyseRequest | RenderRequest;
+/** The crop as the background remover takes it. */
+export interface ViewRequest {
+  name: 'view';
+  file: Blob;
+  crop: Crop;
+}
+
+export type Request = { name: 'load' } | AnalyseRequest | RenderRequest | ViewRequest;
 /** `preview` is a small JPEG for the screen, never used to make the final photo. */
-export type Analysed = Analysis & { preview: Blob };
+export type Analysed = Analysis & { preview: Blob; view: Blob | null };
 
 let finder: Promise<FaceFinder> | undefined;
 
 export async function process(request: Request): Promise<Analysed | Blob | undefined> {
-  if (request.name === 'render') {
+  if (request.name === 'render' || request.name === 'view') {
     const photo = await decode(request.file);
     try {
-      return await renderPhoto(photo, request.crop, request.output);
+      return await (request.name === 'view' ? renderView(photo, request.crop) : renderPhoto(photo, request.crop, request.output));
     } finally {
       release(photo);
     }
@@ -57,10 +66,14 @@ export async function process(request: Request): Promise<Analysed | Blob | undef
   const context = canvas.getContext('2d', { willReadFrequently: true })!;
   context.imageSmoothingQuality = 'high';
   context.drawImage(photo, 0, 0, canvas.width, canvas.height);
-  release(photo);
   const pixels = context.getImageData(0, 0, canvas.width, canvas.height);
-  const analysis = await analysePhoto(size, pixels, request.rules, faces, request.area);
-  return { ...analysis, preview: await canvas.convertToBlob({ type: 'image/jpeg', quality: 0.85 }) };
+  try {
+    const analysis = await analysePhoto(size, pixels, request.rules, faces, request.area);
+    const view = request.withView ? await renderView(photo, analysis.crop) : null;
+    return { ...analysis, view, preview: await canvas.convertToBlob({ type: 'image/jpeg', quality: 0.85 }) };
+  } finally {
+    release(photo);
+  }
 }
 
 type Decoded = ImageBitmap | OffscreenCanvas;

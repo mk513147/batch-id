@@ -18,6 +18,7 @@ export const analysed = (rules: CropRules, overrides: Partial<Analysed> = {}): A
   faceCount: 1,
   face: FACE,
   preview: new Blob(['preview']),
+  view: null,
   ...overrides,
 });
 
@@ -25,6 +26,7 @@ export const analysed = (rules: CropRules, overrides: Partial<Analysed> = {}): A
 export const processing = {
   load: vi.fn<PhotoProcessor['load']>(),
   analyse: vi.fn<PhotoProcessor['analyse']>(),
+  view: vi.fn<PhotoProcessor['view']>(),
   render: vi.fn<PhotoProcessor['render']>(),
   stop: vi.fn(),
 };
@@ -37,6 +39,7 @@ export function resetProcessing() {
   remover.cut.mockImplementation(async () => ({ mask: new Blob(['mask']), preview: new Blob(['cutout']), faceKept: 1 }));
   processing.load.mockImplementation(async () => undefined);
   processing.analyse.mockImplementation(async (_file, rules) => analysed(rules));
+  processing.view.mockImplementation(async () => new Blob(['view']));
   processing.render.mockImplementation(async (_file, _crop, { format }) => new Blob([`finished ${format}`]));
 }
 
@@ -55,6 +58,7 @@ export const fakeModule = {
   PhotoProcessor: class {
     load = processing.load;
     analyse = processing.analyse;
+    view = processing.view;
     render = processing.render;
     stop = processing.stop;
   },

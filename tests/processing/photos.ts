@@ -1,5 +1,5 @@
 /** The photos these tests use: those described in docs/DATASET_LICENSES.md, and changed copies made in memory. */
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Crop } from '@batch-id/contracts';
 import sharp, { type Sharp } from 'sharp';
@@ -44,6 +44,14 @@ export async function fileOf(path: string): Promise<Buffer | undefined> {
   const make = makers.get(path);
   if (make && !made.has(path)) made.set(path, make());
   return made.get(path);
+}
+
+/** Makes the photos of a folder available as `name/file`, and returns these paths. */
+export function addFolder(name: string, path: string): string[] {
+  return readdirSync(path).map((file) => {
+    makers.set(`${name}/${file}`, () => readFileSync(join(path, file)));
+    return `${name}/${file}`;
+  });
 }
 
 const portraits = dataset.filter(({ id, category }) => category === 'portrait' && expected.photos[id]!.faceCount === 1);

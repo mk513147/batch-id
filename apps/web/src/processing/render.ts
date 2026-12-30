@@ -1,5 +1,6 @@
 /** Makes the finished photo. */
 import { TRANSPARENT, type Crop, type Size } from '@batch-id/contracts';
+import { viewSize } from './background-models.ts';
 import { crc32 } from './crc32.ts';
 import { cutOut, fill } from './cutout.ts';
 import type { OutputOptions } from './process.ts';
@@ -29,17 +30,30 @@ export async function renderPhoto(
   return new Blob([format === 'png' ? pngWithDpi(content, dpi) : jpegWithDpi(content, dpi)], { type: blob.type });
 }
 
+/** The crop as the background remover takes it. Quick, because it is not used for the finished photo. */
+export async function renderView(photo: ImageBitmap | OffscreenCanvas, crop: Crop): Promise<Blob> {
+  const { width, height } = viewSize(crop.width / crop.height);
+  const canvas = new OffscreenCanvas(width, height);
+  drawCrop(canvas.getContext('2d')!, photo, crop, width, height);
+  return canvas.convertToBlob({ type: 'image/jpeg', quality: 0.95 });
+}
+
+/** Draws a crop in this size in the middle of the canvas. */
+function drawCrop(context: OffscreenCanvasRenderingContext2D, photo: ImageBitmap | OffscreenCanvas, crop: Crop, width: number, height: number) {
+  context.imageSmoothingQuality = 'high';
+  context.translate(context.canvas.width / 2, context.canvas.height / 2);
+  context.scale(width / crop.width, height / crop.height);
+  context.rotate((-crop.angle * Math.PI) / 180);
+  context.drawImage(photo, -crop.centreX, -crop.centreY);
+}
+
 function straighten(photo: ImageBitmap | OffscreenCanvas, crop: Crop, size: Size): ImageData {
   const width = Math.max(1, Math.round(crop.width));
   const height = Math.max(1, Math.round(crop.height));
   if (crop.angle !== 0 && crop.height < size.height * SOFTENING_HIDDEN) return turnSharply(photo, crop, width, height);
   const canvas = new OffscreenCanvas(width + 2 * MARGIN, height + 2 * MARGIN);
   const context = canvas.getContext('2d', { willReadFrequently: true })!;
-  context.imageSmoothingQuality = 'high';
-  context.translate(canvas.width / 2, canvas.height / 2);
-  context.scale(width / crop.width, height / crop.height);
-  context.rotate((-crop.angle * Math.PI) / 180);
-  context.drawImage(photo, -crop.centreX, -crop.centreY);
+  drawCrop(context, photo, crop, width, height);
   return context.getImageData(MARGIN, MARGIN, width, height);
 }
 
@@ -75,16 +89,26 @@ function turnSharply(photo: ImageBitmap | OffscreenCanvas, crop: Crop, width: nu
       const row = Math.floor(sourceY);
       const weightsX = weights[Math.round((sourceX - column) * STEPS)]!;
       const weightsY = weights[Math.round((sourceY - row) * STEPS)]!;
-      let [r, g, b] = [0, 0, 0];
+      const isInside = column >= 2 && row >= 2 && column + 3 < across && row + 3 < down;
+      let r = 0;
+      let g = 0;
+      let b = 0;
       for (let j = 0; j < 6; j++) {
-        const line = inside(row + j - 2, down) * across;
+        const line = isInside ? (row + j - 2) * across : inside(row + j - 2, down) * across;
+        let red = 0;
+        let green = 0;
+        let blue = 0;
         for (let i = 0; i < 6; i++) {
-          const from = (line + inside(column + i - 2, across)) * 4;
-          const weight = weightsX[i]! * weightsY[j]!;
-          r += data[from]! * weight;
-          g += data[from + 1]! * weight;
-          b += data[from + 2]! * weight;
+          const from = (line + (isInside ? column + i - 2 : inside(column + i - 2, across))) * 4;
+          const weight = weightsX[i]!;
+          red += data[from]! * weight;
+          green += data[from + 1]! * weight;
+          blue += data[from + 2]! * weight;
         }
+        const weight = weightsY[j]!;
+        r += red * weight;
+        g += green * weight;
+        b += blue * weight;
       }
       result.data[to] = r;
       result.data[to + 1] = g;
@@ -103,7 +127,9 @@ function resize(image: ImageData, size: Size): ImageData {
   const narrow = new Float32Array(size.width * height * 3);
   for (let y = 0, to = 0; y < height; y++) {
     for (const { start, weights } of across) {
-      let [r, g, b] = [0, 0, 0];
+      let r = 0;
+      let g = 0;
+      let b = 0;
       for (let i = 0, from = (y * width + start) * 4; i < weights.length; i++, from += 4) {
         const weight = weights[i]!;
         r += data[from]! * weight;
@@ -117,17 +143,23 @@ function resize(image: ImageData, size: Size): ImageData {
   }
   const result = new ImageData(size.width, size.height);
   const stride = size.width * 3;
-  down.forEach(({ start, weights }, y) => {
-    for (let x = 0; x < size.width; x++) {
-      const to = (y * size.width + x) * 4;
-      for (let channel = 0; channel < 3; channel++) {
-        let sum = 0;
-        for (let i = 0; i < weights.length; i++) sum += narrow[(start + i) * stride + x * 3 + channel]! * weights[i]!;
-        result.data[to + channel] = sum;
-      }
+  const sums = new Float64Array(stride);
+  let to = 0;
+  for (const { start, weights } of down) {
+    // Whole rows at a time, because memory is read much faster in order.
+    sums.fill(0);
+    for (let i = 0; i < weights.length; i++) {
+      const weight = weights[i]!;
+      const row = (start + i) * stride;
+      for (let x = 0; x < stride; x++) sums[x]! += narrow[row + x]! * weight;
+    }
+    for (let x = 0; x < stride; x += 3, to += 4) {
+      result.data[to] = sums[x]!;
+      result.data[to + 1] = sums[x + 1]!;
+      result.data[to + 2] = sums[x + 2]!;
       result.data[to + 3] = 255;
     }
-  });
+  }
   return result;
 }
 

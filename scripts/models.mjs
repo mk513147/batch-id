@@ -25,12 +25,12 @@ const MODELS = [
   },
 ];
 
-// The background models, for ONNX Runtime: MODNet (Apache-2.0) and BiRefNet lite (MIT).
+// The background models, for ONNX Runtime: Longpipe (MIT) and BiRefNet lite (MIT).
 const BACKGROUND_MODELS = [
   {
-    file: 'modnet.onnx',
-    url: 'https://huggingface.co/Xenova/modnet/resolve/fa2fa546052fba4c08921230a26cc69a333fca12/onnx/model.onnx',
-    sha256: '07c308cf0fc7e6e8b2065a12ed7fc07e1de8febb7dc7839d7b7f15dd66584df9',
+    file: 'longpipe-large.onnx',
+    url: 'https://huggingface.co/Longpipe/longpipe/resolve/521aefefe13e238aeb8bab0916e6dfe2456bbdd1/onnx/large/matting_portrait.onnx',
+    sha256: 'c3333f3740bcbfc8054aec5919ee9d2388dea188c13b4a507b4d75e722af347b',
     parts: 1,
   },
   {

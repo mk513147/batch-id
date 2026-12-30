@@ -41,9 +41,14 @@ export class PhotoProcessor {
   }
 
   /** Finds the face and proposes a crop. Rejects with a PhotoError. */
-  async analyse(file: Blob, rules: CropRules, options: { area?: Crop; signal?: AbortSignal } = {}): Promise<Analysed> {
+  async analyse(file: Blob, rules: CropRules, options: { area?: Crop; withView?: boolean; signal?: AbortSignal } = {}): Promise<Analysed> {
     const pixels = await countPixels(file);
-    return this.add({ name: 'analyse', file, rules, area: options.area }, pixels, options.signal);
+    return this.add({ name: 'analyse', file, rules, area: options.area, withView: options.withView }, pixels, options.signal);
+  }
+
+  /** The crop as the background remover takes it. Rejects with a PhotoError. */
+  async view(file: Blob, crop: Crop, signal?: AbortSignal): Promise<Blob> {
+    return this.add({ name: 'view', file, crop }, await countPixels(file), signal);
   }
 
   /** Makes the final photo from the original. Rejects with a PhotoError. */

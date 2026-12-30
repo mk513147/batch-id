@@ -1,7 +1,7 @@
 /** Decides from the faces found how to crop a photo, and what a person should check. */
 import { type Crop, fitCrop, type PhotoFlag, type Preset, type Size } from '@batch-id/contracts';
 import { type Face, type FaceFinder, faceSize } from './faces.ts';
-import { blur, cut, type Pixels, type Point } from './pixels.ts';
+import { blur, cut, part, type Pixels, type Point } from './pixels.ts';
 
 const MIN_CONFIDENCE = 0.6;
 const MAX_ROLL = 20;
@@ -75,14 +75,8 @@ async function findIn(area: Crop, size: Size, pixels: Pixels, finder: FaceFinder
   const right = Math.min(pixels.width, Math.ceil((area.centreX + across) / scale));
   const bottom = Math.min(pixels.height, Math.ceil((area.centreY + down) / scale));
 
-  const width = right - left;
-  const data = new Uint8ClampedArray(width * (bottom - top) * 4);
-  for (let y = top; y < bottom; y++) {
-    const from = (y * pixels.width + left) * 4;
-    data.set(pixels.data.subarray(from, from + width * 4), (y - top) * width * 4);
-  }
   const moved = ([x, y]: Point): Point => [x + left, y + top];
-  const faces = (await finder.find({ data, width, height: bottom - top })).map((face): Face => {
+  const faces = (await finder.find(part(pixels, left, top, right, bottom))).map((face): Face => {
     const [x1, y1, x2, y2] = face.box;
     return {
       ...face,
@@ -112,10 +106,17 @@ function sharpness(pixels: Pixels, face: Face): number {
   const [left, top, right, bottom] = face.box;
   const size = faceSize(face);
   const scale = size / SHARPNESS_SIZE;
-  const smoothed = blur(pixels, Math.max(1, Math.round(scale)));
+  const softness = Math.max(1, Math.round(scale));
+  const [startX, startY] = [(left + right - size) / 2, (top + bottom - size) / 2];
+  // Only the face, with enough around it that the blur is the same as in the whole photo.
+  const margin = softness + 2;
+  const inside = (value: number, length: number) => Math.min(length, Math.max(0, value));
+  const [fromX, fromY] = [inside(Math.floor(startX) - margin, pixels.width - 1), inside(Math.floor(startY) - margin, pixels.height - 1)];
+  const [toX, toY] = [inside(Math.ceil(startX + size) + margin, pixels.width), inside(Math.ceil(startY + size) + margin, pixels.height)];
+  const near = part(pixels, fromX, fromY, Math.max(toX, fromX + 1), Math.max(toY, fromY + 1));
   const view = cut(
-    smoothed,
-    [scale, 0, (left + right - size) / 2, 0, scale, (top + bottom - size) / 2],
+    blur(near, softness),
+    [scale, 0, startX - fromX, 0, scale, startY - fromY],
     SHARPNESS_SIZE,
     true,
   );

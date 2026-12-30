@@ -5,15 +5,27 @@ import wasm from 'onnxruntime-web/ort-wasm-simd-threaded.wasm?url';
 import { MODEL_FILES, type CutoutModel } from './background-models.ts';
 import type { CutRequest, CutResult } from './background-remover.ts';
 import { contextOf, cutOut } from './cutout.ts';
+import { clearHaze, keepPerson, sharpen } from './mask.ts';
 
 const absolute = (address: string) => new URL(address, self.location.origin).href;
 env.wasm.wasmPaths = { mjs: absolute(script), wasm: absolute(wasm) };
 // Several cores need the two Cross-Origin headers in public/_headers. Leaves one core for the page.
 env.wasm.numThreads = self.crossOriginIsolated ? Math.min(4, Math.max(1, navigator.hardwareConcurrency - 1)) : 1;
 
-const NORMAL: Record<CutoutModel, { mean: number[]; deviation: number[] }> = {
-  small: { mean: [0.5, 0.5, 0.5], deviation: [0.5, 0.5, 0.5] },
-  large: { mean: [0.485, 0.456, 0.406], deviation: [0.229, 0.224, 0.225] },
+interface Settings {
+  /** The only size the model takes. */
+  width: number;
+  height: number;
+  mean: number[];
+  deviation: number[];
+  /** Whether the last step is left out, which brings the values between 0 and 1. */
+  unfinished: boolean;
+  /** Wider crops are not stretched to the model's size, but get a grey area above them. */
+  widest: number;
+}
+const SETTINGS: Record<CutoutModel, Settings> = {
+  small: { width: 400, height: 640, mean: [0, 0, 0], deviation: [1, 1, 1], unfinished: false, widest: 0.9 },
+  large: { width: 512, height: 512, mean: [0.485, 0.456, 0.406], deviation: [0.229, 0.224, 0.225], unfinished: true, widest: Infinity },
 };
 const sigmoid = (value: number) => 1 / (1 + Math.exp(-value));
 
@@ -53,29 +65,51 @@ function faceKept(mask: Float32Array, width: number, height: number, face: CutRe
   return count > 0 ? sum / count : 1;
 }
 
-async function cut({ model, photo, face }: CutRequest, loaded: InferenceSession): Promise<CutResult> {
-  const bitmap = await createImageBitmap(photo);
-  const { width, height } = bitmap;
+/** What the model finds in the photo, in the size of the photo. */
+async function find(bitmap: ImageBitmap, model: CutoutModel, loaded: InferenceSession): Promise<Float32Array> {
+  const { width, height, mean, deviation, unfinished, widest } = SETTINGS[model];
+  const aspect = bitmap.width / bitmap.height;
+  const filled = aspect > widest ? Math.min(height, Math.round(width / aspect)) : height;
   const context = contextOf(width, height);
-  context.drawImage(bitmap, 0, 0);
-  bitmap.close();
-  const image = context.getImageData(0, 0, width, height);
-  const { mean, deviation } = NORMAL[model];
+  context.fillStyle = '#808080';
+  context.fillRect(0, 0, width, height);
+  context.drawImage(bitmap, 0, height - filled, width, filled);
+  const seen = context.getImageData(0, 0, width, height);
   const count = width * height;
   const values = new Float32Array(count * 3);
-  for (let i = 0; i < count; i++) {
-    for (let c = 0; c < 3; c++) values[c * count + i] = (image.data[i * 4 + c]! / 255 - mean[c]!) / deviation[c]!;
+  for (let c = 0; c < 3; c++) {
+    for (let i = 0; i < count; i++) values[c * count + i] = (seen.data[i * 4 + c]! / 255 - mean[c]!) / deviation[c]!;
   }
   const input = new Tensor('float32', values, [1, 3, height, width]);
   const output = (await loaded.run({ [loaded.inputNames[0]!]: input }))[loaded.outputNames.at(-1)!]!;
   const found = output.data as Float32Array;
-  // The large model leaves out the last step, which brings the values between 0 and 1.
-  const mask = model === 'large' ? found.map(sigmoid) : found.slice();
+  for (let i = 0; i < count; i++) seen.data[i * 4] = (unfinished ? sigmoid(found[i]!) : found[i]!) * 255;
   input.dispose();
   output.dispose();
+  context.putImageData(seen, 0, 0);
+
+  const enlarged = contextOf(bitmap.width, bitmap.height);
+  enlarged.drawImage(context.canvas, 0, height - filled, width, filled, 0, 0, bitmap.width, bitmap.height);
+  const { data } = enlarged.getImageData(0, 0, bitmap.width, bitmap.height);
+  const mask = new Float32Array(bitmap.width * bitmap.height);
+  for (let i = 0; i < mask.length; i++) mask[i] = data[i * 4]! / 255;
+  return mask;
+}
+
+async function cut({ model, photo, face }: CutRequest, loaded: InferenceSession): Promise<CutResult> {
+  const bitmap = await createImageBitmap(photo);
+  const { width, height } = bitmap;
+  const found = await find(bitmap, model, loaded);
+  const context = contextOf(width, height);
+  context.drawImage(bitmap, 0, 0);
+  bitmap.close();
+  const image = context.getImageData(0, 0, width, height);
+  const mask = sharpen(found, image.data, width, height);
+  clearHaze(mask);
+  if (face) keepPerson(mask, width, height, face);
 
   const grey = new ImageData(width, height);
-  for (let i = 0; i < count; i++) {
+  for (let i = 0; i < mask.length; i++) {
     grey.data[i * 4] = grey.data[i * 4 + 1] = grey.data[i * 4 + 2] = mask[i]! * 255;
     grey.data[i * 4 + 3] = 255;
   }

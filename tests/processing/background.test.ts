@@ -8,7 +8,7 @@ import { dataset } from './photos.ts';
 const name = process.env.BROWSER ?? 'chrome';
 // White hair on white, and long dark hair on yellow and red.
 const [PALE, COLOURFUL] = ['7114f394ca668e0d.jpg', 'bcbf9efe5bcfcacc.jpg'];
-// A blurred picture of a man, of whom the small model finds only a part.
+// A blurred picture of a man.
 const BLURRED = '4add9ec03810bc62.jpg';
 let server: Awaited<ReturnType<typeof serve>>;
 let browser: Browser;
@@ -38,6 +38,7 @@ const replace = (path: string, model: 'small' | 'large', colour: string) =>
 it.each([
   [PALE, 'small'],
   [COLOURFUL, 'small'],
+  [BLURRED, 'small'],
   [COLOURFUL, 'large'],
   [BLURRED, 'large'],
 ] as const)('replaces the background of %s with the %s model, and never changes the face', async (path, model) => {
@@ -54,10 +55,21 @@ it.each([
   expect(result.person).toBeLessThan(0.9);
 });
 
-it('notices when a part of the face is missing', async () => {
-  const { faceKept, clear } = await replace(BLURRED, 'small', '#ffffff');
+it('notices when there is no person where the face should be', async () => {
+  const corner = { x: 0.08, y: 0.06, radiusX: 0.05, radiusY: 0.04 };
+  const faceKept = await page.evaluate(([path, face]) => window.page.faceKept(path, face), [PALE, corner] as const);
   console.log(`  face kept: ${faceKept}`);
-  expect(clear).toBe(false);
+  expect(isClear(faceKept)).toBe(false);
+});
+
+it.each([[531, 413], [450, 450]])('also cuts out crops of %d by %d pixels', async (width, height) => {
+  const result = await page.evaluate(([path, width, height]) => window.page.replace(path, 'small', '#3f7fd6', { width, height }), [COLOURFUL, width, height] as const);
+  expect(result.size).toEqual([width, height]);
+  for (const corner of result.corners) {
+    [0x3f, 0x7f, 0xd6, 255].forEach((value, i) => expect(Math.abs(corner[i]! - value)).toBeLessThanOrEqual(3));
+  }
+  expect(result.clear).toBe(true);
+  expect(result.sameFace).toBe(1);
 });
 
 it('does not warn about good cutouts', async () => {

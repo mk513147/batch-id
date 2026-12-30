@@ -50,14 +50,23 @@ Known weaknesses:
 
 ### New backgrounds
 
-`background.test.ts` replaces the backgrounds of a few photos with the real models. It takes about two minutes. To run only it: `npm run test:processing -- background`. Measured on 2026-12-27 on a computer with 4 processor threads (Core i5-6200U):
+`background.test.ts` replaces the backgrounds of a few photos with the real models. It takes about two minutes. To run only it: `npm run test:processing -- background`.
 
-| | Small model | Large model |
+`node tests/processing/benchmark.ts <folder> <name> [small|large] [number of photos]` measures each step with your own photos, and puts all cutouts on sheets in `test-results/benchmark/<name>` to look at. Run it alone, because other work on the computer changes the times. Without a number it uses all photos.
+
+Measured on 2026-12-30 in Chrome on a computer with 4 processor threads (Core i5-6200U), with 12 real photos taken with phones or of printed photos, one step after the other:
+
+| Median time per photo | Before, with MODNet | Now, with Longpipe |
 |---|---|---|
-| Good cutouts of 12 difficult finished photos, judged by eye | 11 | 12 |
-| Time per photo | 2 to 3 seconds | 9 to 10 seconds |
+| Finding the face | 0.6 s | 0.3 s |
+| Drawing the crop for the model | 0.8 s | 0.1 s |
+| Cutting out the person | 3.5 s | 0.9 s |
+| Finished photo with the new background | 1.3 s | 0.6 s |
+| All together | 6.4 s | 1.9 s |
 
-The photo that the small model got wrong was marked for a look, and none of the 8 good ones tested. This is a small sample, chosen by hand.
+The large model still takes about 9 seconds to cut out a photo.
+
+In 93 such photos, judged by eye, about 24 cutouts with MODNet had parts of the background left or parts of the person missing. With Longpipe, 4 have small remains: a corner of a sofa, a light next to the hair, a speck at the neck, and some dark wall beside dark hair. Such remains are not noticed, because only the face is checked. The settings were chosen with the same photos, so expect somewhat worse results on others.
 
 ### Comparison with the reference
 

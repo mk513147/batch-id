@@ -330,6 +330,43 @@ describe('backgrounds', () => {
     expect(remover.cut).toHaveBeenCalledTimes(2);
   });
 
+  it('uses what was drawn while the face was found, but only for the same crop', async () => {
+    const t = await prepared([1, 2]);
+    t.workspace.setBackground('#ffffff');
+    processing.analyse.mockImplementation(async (_file, rules, options) => analysed(rules, { view: options?.withView ? new Blob(['early']) : null }));
+    await t.workspace.prepare(SMALL);
+    await settled(t);
+    expect(processing.view).not.toHaveBeenCalled();
+    expect(await remover.cut.mock.calls[0]![0].photo.text()).toBe('early');
+    t.workspace.setCrop(print(1), { ...t.views()[0]!.prepared!.crop, centreX: 900 });
+    await settled(t);
+    expect(processing.view.mock.calls.map(([, crop]) => crop.centreX)).toEqual([900]);
+    expect(await remover.cut.mock.lastCall![0].photo.text()).toBe('view');
+  });
+
+  it('draws nothing early without a new background', async () => {
+    const t = await prepared([1]);
+    await t.workspace.prepare(SMALL);
+    expect(processing.analyse.mock.lastCall![2]).toMatchObject({ withView: false });
+  });
+
+  it('gets the next photo ready while one is cut out, but not more', async () => {
+    const t = await prepared([1, 2, 3]);
+    await t.workspace.prepare(SMALL);
+    let finish = () => undefined as void;
+    remover.cut.mockImplementationOnce(
+      () => new Promise((resolve) => (finish = () => resolve({ mask: new Blob(['mask']), preview: new Blob(['cutout']), faceKept: 1 }))),
+    );
+    t.workspace.setBackground('#ffffff');
+    await vi.waitFor(() => expect(processing.view).toHaveBeenCalledTimes(2));
+    expect(remover.cut).toHaveBeenCalledTimes(1);
+    finish();
+    await settled(t);
+    // Each photo only once.
+    expect(processing.view).toHaveBeenCalledTimes(3);
+    expect(remover.cut).toHaveBeenCalledTimes(3);
+  });
+
   it('makes a new cutout when the crop changes', async () => {
     const t = await prepared([1]);
     t.workspace.setBackground('#ffffff');

@@ -9,7 +9,6 @@ import {
   type Preset,
 } from '@batch-id/contracts';
 import { ApiClientError, errorMessage, type ClientErrorCode } from '../../lib/api-client.ts';
-import { inputSize } from '../../processing/background-models.ts';
 import { BackgroundError, faceIn, isClear, type BackgroundRemover } from '../../processing/background-remover.ts';
 import { crc32 } from '../../processing/crc32.ts';
 import { PhotoError } from '../../processing/photo-file.ts';
@@ -60,7 +59,7 @@ export interface WorkspaceState extends LocalWork {
 }
 
 export interface WorkspaceDependencies {
-  processor: Pick<PhotoProcessor, 'load' | 'analyse' | 'render' | 'stop'>;
+  processor: Pick<PhotoProcessor, 'load' | 'analyse' | 'view' | 'render' | 'stop'>;
   remover: Pick<BackgroundRemover, 'cut' | 'stop' | 'onProgress'>;
   /** The batch and account as last loaded. */
   getBatch: () => Batch;
@@ -109,6 +108,8 @@ export class Workspace {
   /** The life in which backgrounds are being removed. */
   private cutting: AbortSignal | null = null;
   private readonly pending = new Map<string, { crop: Crop; improved: boolean; cutout: Promise<Cutout> }>();
+  /** What the background remover needs of photos it has not come to yet. */
+  private readonly views = new Map<string, { crop: Crop; view: Promise<Blob> }>();
 
   constructor(deps: WorkspaceDependencies) {
     this.deps = deps;
@@ -136,6 +137,7 @@ export class Workspace {
     this.adding = Promise.resolve();
     this.draft = false;
     this.pending.clear();
+    this.views.clear();
     this.deps.processor.stop();
     this.deps.remover.stop();
     for (const photo of this.state.photos) release(photo);
@@ -250,6 +252,7 @@ export class Workspace {
     if (this.preset()?.id !== preset.id) {
       for (const photo of this.state.photos) release(photo);
       const forgotten = { prepared: null, failure: null, reviewed: false, saveFailed: false, ...NO_CUTOUT };
+      this.views.clear();
       this.update({ photos: this.state.photos.map((photo) => ({ ...photo, ...forgotten })) });
     }
     this.update({ preset });
@@ -258,9 +261,11 @@ export class Workspace {
     await this.run('preparing', waiting, (signal) => this.deps.processor.load(signal), async (photo, signal) => {
       try {
         const file = await photo.read();
-        const { crop: autoCrop, preview, flags, face, ...size } = await this.analyse(file, preset, signal);
+        const withView = !photo.skipped && colourOf(photo, this.background()) !== null;
+        const { crop: autoCrop, preview, view, flags, face, ...size } = await this.analyse(file, preset, withView, signal);
         const saved = this.savedCrop(photo.fingerprint, preset);
         if (signal.aborted) return;
+        if (view) this.views.set(photo.fingerprint, { crop: autoCrop, view: Promise.resolve(view) });
         this.patchPhoto(photo.fingerprint, {
           prepared: {
             size: { width: size.width, height: size.height },
@@ -365,7 +370,11 @@ export class Workspace {
         const photo = waiting.find(({ improved }) => improved) ?? waiting[0];
         if (!photo) break;
         try {
-          await this.cutoutOf(photo.fingerprint);
+          const cutout = this.cutoutOf(photo.fingerprint);
+          // One ahead, so that the background remover never waits. More would only take memory.
+          const next = waiting.find((other) => other !== photo && other.improved) ?? waiting.find((other) => other !== photo);
+          if (next) this.viewOf(next).catch(() => undefined);
+          await cutout;
         } catch (error) {
           if (signal.aborted) return;
           if (error instanceof BackgroundError && error.reason === 'unavailable') {
@@ -398,13 +407,26 @@ export class Workspace {
     return entry.cutout;
   }
 
+  /** The current crop as the background remover takes it. */
+  private viewOf(photo: LocalPhoto): Promise<Blob> {
+    const { crop } = photo.prepared!;
+    const known = this.views.get(photo.fingerprint);
+    if (known && isSameCrop(known.crop, crop)) return known.view;
+    const { signal } = this.life;
+    const view = (async () => this.deps.processor.view(await photo.read(), crop, signal))();
+    this.views.set(photo.fingerprint, { crop, view });
+    return view;
+  }
+
   private async makeCutout(photo: LocalPhoto): Promise<Cutout> {
     const { signal } = this.life;
     const { fingerprint, improved } = photo;
     const { crop, face } = photo.prepared!;
     const model = improved ? 'large' : 'small';
-    const output = { ...inputSize(model, crop.width / crop.height), dpi: 300, format: 'png' } as const;
-    const input = await this.deps.processor.render(await photo.read(), crop, output, signal);
+    const view = this.viewOf(photo);
+    // Used only once. After a problem, it is made again.
+    this.views.delete(fingerprint);
+    const input = await view;
     signal.throwIfAborted();
     const { mask, preview, faceKept } = await this.deps.remover.cut({ model, photo: input, face: face && faceIn(crop, face) });
     signal.throwIfAborted();
@@ -432,12 +454,12 @@ export class Workspace {
     return photo && photo.output && batch.preset?.id === preset.id ? photo.crop : null;
   }
 
-  private async analyse(file: Blob, preset: Preset, signal: AbortSignal) {
+  private async analyse(file: Blob, preset: Preset, withView: boolean, signal: AbortSignal) {
     try {
-      return await this.deps.processor.analyse(file, preset, { signal });
+      return await this.deps.processor.analyse(file, preset, { withView, signal });
     } catch (error) {
       // Not the photo's fault, such as too little memory for a moment.
-      if (error instanceof PhotoError && error.reason === 'failed') return this.deps.processor.analyse(file, preset, { signal });
+      if (error instanceof PhotoError && error.reason === 'failed') return this.deps.processor.analyse(file, preset, { withView, signal });
       throw error;
     }
   }

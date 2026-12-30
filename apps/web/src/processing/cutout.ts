@@ -16,61 +16,85 @@ function shares(mask: ImageBitmap, width: number, height: number): Float32Array 
   const context = contextOf(width, height);
   context.drawImage(mask, 0, 0, width, height);
   const { data } = context.getImageData(0, 0, width, height);
-  return Float32Array.from({ length: width * height }, (_, i) => data[i * 4]! / 255);
+  const result = new Float32Array(width * height);
+  for (let i = 0; i < result.length; i++) result[i] = data[i * 4]! / 255;
+  return result;
 }
 
 /** Average of the surrounding square, in a time that does not depend on its size. */
-function blur(values: Float32Array, width: number, height: number, radius: number): Float32Array {
-  const pass = (from: Float32Array, lines: number, length: number, step: number, stride: number) => {
-    const to = new Float32Array(from.length);
-    for (let line = 0; line < lines; line++) {
-      const start = line * stride;
-      let sum = 0;
-      let count = 0;
-      for (; count < Math.min(radius, length); count++) sum += from[start + count * step]!;
-      for (let i = 0; i < length; i++) {
-        if (i + radius < length) {
-          sum += from[start + (i + radius) * step]!;
-          count++;
-        }
-        if (i - radius - 1 >= 0) {
-          sum -= from[start + (i - radius - 1) * step]!;
-          count--;
-        }
-        to[start + i * step] = sum / count;
+export function average(values: Float32Array, width: number, height: number, radius: number): Float32Array {
+  const across = new Float32Array(values.length);
+  for (let y = 0; y < height; y++) {
+    const start = y * width;
+    let sum = 0;
+    let count = Math.min(radius, width);
+    for (let x = 0; x < count; x++) sum += values[start + x]!;
+    for (let x = 0; x < width; x++) {
+      if (x + radius < width) {
+        sum += values[start + x + radius]!;
+        count++;
       }
+      if (x > radius) {
+        sum -= values[start + x - radius - 1]!;
+        count--;
+      }
+      across[start + x] = sum / count;
     }
-    return to;
-  };
-  return pass(pass(values, height, width, 1, width), width, height, width, 1);
+  }
+  // Row by row instead of column by column, because memory is read much faster in order.
+  const result = new Float32Array(values.length);
+  const sums = new Float64Array(width);
+  let count = Math.min(radius, height);
+  for (let y = 0; y < count; y++) for (let x = 0; x < width; x++) sums[x]! += across[y * width + x]!;
+  for (let y = 0; y < height; y++) {
+    if (y + radius < height) {
+      const entering = (y + radius) * width;
+      for (let x = 0; x < width; x++) sums[x]! += across[entering + x]!;
+      count++;
+    }
+    if (y > radius) {
+      const leaving = (y - radius - 1) * width;
+      for (let x = 0; x < width; x++) sums[x]! -= across[leaving + x]!;
+      count--;
+    }
+    for (let x = 0, to = y * width; x < width; x++, to++) result[to] = sums[x]! / count;
+  }
+  return result;
 }
 
 /** The colours of the person and of the old background near each pixel. */
 function nearbyColours(image: ImageData, alpha: Float32Array): { person: ImageData; behind: ImageData } {
   const { data, width, height } = image;
+  const count = alpha.length;
   const rest = alpha.map((share) => 1 - share);
-  const near = (colour: Float32Array, share: Float32Array, radius: number) => {
-    const total = blur(colour.map((value, i) => value * share[i]!), width, height, radius);
-    const weight = blur(share, width, height, radius);
-    return total.map((value, i) => value / (weight[i]! + 1e-5));
-  };
+  const passes = [90, 6].map((size) => {
+    const radius = Math.max(2, Math.round((size * Math.max(width, height)) / 1000));
+    return { radius, ofPerson: average(alpha, width, height, radius), ofRest: average(rest, width, height, radius) };
+  });
   const person = new ImageData(width, height);
   const behind = new ImageData(width, height);
-  const radii = [90, 6].map((radius) => Math.max(2, Math.round((radius * Math.max(width, height)) / 1000)));
+  const original = new Float32Array(count);
+  const [front, back] = [new Float32Array(count), new Float32Array(count)];
   for (let channel = 0; channel < 3; channel++) {
-    const original = Float32Array.from(alpha, (_, i) => data[i * 4 + channel]!);
-    let front = original;
-    let back = original;
-    let around = original;
-    for (const radius of radii) {
-      around = near(front, alpha, radius);
-      back = near(back, rest, radius);
-      front = around.map((value, i) => unmix(original[i]!, alpha[i]!, value, back[i]!));
+    for (let i = 0; i < count; i++) original[i] = data[i * 4 + channel]!;
+    front.set(original);
+    back.set(original);
+    for (const { radius, ofPerson, ofRest } of passes) {
+      for (let i = 0; i < count; i++) {
+        front[i]! *= alpha[i]!;
+        back[i]! *= rest[i]!;
+      }
+      const near = average(front, width, height, radius);
+      const far = average(back, width, height, radius);
+      for (let i = 0; i < count; i++) {
+        const around = near[i]! / (ofPerson[i]! + 1e-5);
+        back[i] = far[i]! / (ofRest[i]! + 1e-5);
+        front[i] = unmix(original[i]!, alpha[i]!, around, back[i]!);
+        // Those of the last pass stay.
+        person.data[i * 4 + channel] = around;
+      }
     }
-    for (let i = 0; i < alpha.length; i++) {
-      person.data[i * 4 + channel] = around[i]!;
-      behind.data[i * 4 + channel] = back[i]!;
-    }
+    for (let i = 0; i < count; i++) behind.data[i * 4 + channel] = back[i]!;
   }
   for (let i = 3; i < person.data.length; i += 4) person.data[i] = behind.data[i] = 255;
   return { person, behind };

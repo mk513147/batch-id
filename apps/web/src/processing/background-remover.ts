@@ -4,7 +4,7 @@ import type { Face } from './faces.ts';
 
 export interface CutRequest {
   model: CutoutModel;
-  /** The crop, in the size that `inputSize` gives. */
+  /** The crop, in the size that `viewSize` gives. */
   photo: Blob;
   /** An ellipse that must belong to the person, in shares of the width and height. */
   face: { x: number; y: number; radiusX: number; radiusY: number } | null;
@@ -33,7 +33,7 @@ export function faceIn(crop: Crop, { leftEye, rightEye, chin }: Pick<Face, 'left
   };
 }
 
-/** Whether a cutout has the whole face. Good cutouts in the test photos keep at least 0.93, and a bad one 0.28. */
+/** Whether a cutout has the whole face. Good cutouts in the test photos keep at least 0.91. */
 export const isClear = (faceKept: number) => faceKept >= 0.85;
 
 /** `unavailable`: the model could not be loaded, so no photo would work. */
