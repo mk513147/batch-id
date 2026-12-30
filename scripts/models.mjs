@@ -25,7 +25,7 @@ const MODELS = [
   },
 ];
 
-// The background models, for ONNX Runtime: Longpipe (MIT) and BiRefNet lite (MIT).
+// The background models, for ONNX Runtime: Longpipe in two sizes (MIT).
 const BACKGROUND_MODELS = [
   {
     file: 'longpipe-large.onnx',
@@ -34,11 +34,11 @@ const BACKGROUND_MODELS = [
     parts: 1,
   },
   {
-    file: 'birefnet-lite-512.onnx',
-    url: 'https://huggingface.co/studioludens/birefnet-lite-512/resolve/962e67969ec6acec9c19fab76acee4f5e22e990c/onnx/model.onnx',
-    sha256: '1cb0fb360dadd15af77c639085d77a9df67db0c64315560c3de005f676345ac2',
+    file: 'longpipe-xl.onnx',
+    url: 'https://huggingface.co/Longpipe/longpipe/resolve/521aefefe13e238aeb8bab0916e6dfe2456bbdd1/onnx/xl/matting_portrait.onnx',
+    sha256: '4dd089eb2d4257f055fb782eda71cf7339a996c517cc73fb48a996bdc7261771',
     // Cloudflare Pages takes no files above 25 MiB.
-    parts: 8,
+    parts: 2,
   },
 ];
 

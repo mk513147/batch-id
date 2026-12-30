@@ -73,7 +73,11 @@ export function BackgroundActions({ photo }: { photo: PhotoView }) {
       </div>
       {background &&
         (plan.fullBackgrounds ? (
-          !background.improved && (
+          background.improved ? (
+            <button type="button" className={LINK} aria-label={`Use the standard cutout for ${name}`} onClick={() => workspace.improve([fingerprint], false)}>
+              Use standard cutout
+            </button>
+          ) : (
             <button type="button" className={LINK} aria-label={`Improve the cutout of ${name}`} onClick={() => void improve([fingerprint])}>
               Improve cutout
             </button>

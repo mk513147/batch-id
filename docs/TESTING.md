@@ -64,9 +64,9 @@ Measured on 2026-12-30 in Chrome on a computer with 4 processor threads (Core i5
 | Finished photo with the new background | 1.3 s | 0.6 s |
 | All together | 6.4 s | 1.9 s |
 
-The large model still takes about 9 seconds to cut out a photo.
+"Improve cutout" takes 1.6 seconds to cut out a photo. With BiRefNet lite, which it used before, it took 9.
 
-In 93 such photos, judged by eye, about 24 cutouts with MODNet had parts of the background left or parts of the person missing. With Longpipe, 4 have small remains: a corner of a sofa, a light next to the hair, a speck at the neck, and some dark wall beside dark hair. Such remains are not noticed, because only the face is checked. The settings were chosen with the same photos, so expect somewhat worse results on others.
+In 93 such photos, judged by eye, about 24 cutouts with MODNet had parts of the background left or parts of the person missing. With Longpipe, 4 have small remains: a corner of a sofa, a light next to the hair, a speck at the neck, and some dark wall beside dark hair. "Improve cutout" removes the sofa and most of the light, clears the speck, and keeps the shirts that its larger model alone would lose. The dark wall beside dark hair stays. Such remains are not noticed, because only the face is checked. The settings were chosen with the same photos, so expect somewhat worse results on others.
 
 ### Comparison with the reference
 

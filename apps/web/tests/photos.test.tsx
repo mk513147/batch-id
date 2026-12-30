@@ -524,5 +524,8 @@ describe('new backgrounds', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Download and improve' }));
     await waitFor(() => expect(remover.cut.mock.lastCall![0].model).toBe('large'));
     await waitFor(() => expect(screen.queryByText(/may be missing/)).toBeNull());
+    fireEvent.click(screen.getByRole('button', { name: 'Use the standard cutout for 1.png' }));
+    await waitFor(() => expect(remover.cut.mock.lastCall![0].model).toBe('small'));
+    expect(screen.getByRole('button', { name: 'Improve the cutout of 1.png' })).toBeTruthy();
   });
 });

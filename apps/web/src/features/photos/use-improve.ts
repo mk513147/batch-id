@@ -10,7 +10,7 @@ export function useImprove(): (fingerprints: string[]) => Promise<void> {
       (await hasLargeModel()) ||
       (await confirm({
         title: 'Improve the cutout?',
-        text: `This uses a larger model, which your browser downloads once: ${LARGE_MODEL_MEGABYTES} MB. After that, each photo takes about 10 seconds on an older computer. Your photos stay here.`,
+        text: `This uses a larger model, which your browser downloads once: ${LARGE_MODEL_MEGABYTES} MB. It removes more of the background, such as furniture. You can go back to the standard cutout. Your photos stay here.`,
         yes: 'Download and improve',
       }));
     if (sure) workspace.improve(fingerprints);

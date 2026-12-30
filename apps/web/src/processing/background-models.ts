@@ -1,11 +1,11 @@
 import type { Size } from '@batch-id/contracts';
 
-/** `small` is quick and used for every photo. `large` is slower and more careful, for photos the user picks. */
+/** `small` is quick and used for every photo. `large` leaves less of the background, for photos the user picks. */
 export type CutoutModel = 'small' | 'large';
 
 /** Their addresses. Not plain imports, so that tests also run before scripts/models.mjs has downloaded them.
  * By name, so that models downloaded for an earlier version are left out. */
-const files = import.meta.glob<string>('./models/{longpipe-large,birefnet-lite-512}.onnx*', { query: '?url', import: 'default', eager: true });
+const files = import.meta.glob<string>('./models/{longpipe-large,longpipe-xl}.onnx*', { query: '?url', import: 'default', eager: true });
 const addressesOf = (name: string) =>
   Object.keys(files)
     .filter((path) => path.startsWith(`./models/${name}.onnx`))
@@ -15,10 +15,10 @@ const addressesOf = (name: string) =>
 export const MODEL_FILES: Record<CutoutModel, string[]> = {
   small: addressesOf('longpipe-large'),
   // In parts, because the web host takes no files above 25 MiB.
-  large: addressesOf('birefnet-lite-512'),
+  large: addressesOf('longpipe-xl'),
 };
 
-export const LARGE_MODEL_MEGABYTES = 192;
+export const LARGE_MODEL_MEGABYTES = 29;
 
 const SIDE = 512;
 const LONGEST_SIDE = 1024;

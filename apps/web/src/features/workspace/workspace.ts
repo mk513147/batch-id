@@ -343,13 +343,13 @@ export class Workspace {
     void this.removeBackgrounds();
   }
 
-  /** Cuts these photos out again with the large model. */
-  improve(fingerprints: string[]) {
+  /** Cuts these photos out again, with the large model or, to go back, with the small one. */
+  improve(fingerprints: string[], improved = true) {
     const chosen = new Set(fingerprints);
     this.update({
       backgroundStopped: false,
       photos: this.state.photos.map((photo) =>
-        chosen.has(photo.fingerprint) ? { ...photo, improved: true, cutoutFailed: false, saveFailed: false } : photo,
+        chosen.has(photo.fingerprint) ? { ...photo, improved, cutoutFailed: false, saveFailed: false } : photo,
       ),
     });
     void this.removeBackgrounds();

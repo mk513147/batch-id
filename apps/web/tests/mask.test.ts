@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { clearHaze, keepPerson, sharpen } from '../src/processing/mask.ts';
+import { clearHaze, combine, keepPerson, sharpen } from '../src/processing/mask.ts';
 
 const [WIDTH, HEIGHT] = [120, 160];
 const FACE = { x: 0.5, y: 0.4, radiusX: 0.1, radiusY: 0.1 };
@@ -73,5 +73,30 @@ describe('sharpen', () => {
   it('keeps the edge of the model where they do not', () => {
     const { mask, result } = edge(30);
     expect(result).toEqual(mask);
+  });
+});
+
+describe('combine', () => {
+  /** Both find a person in blue. Only the standard model finds the part at the right, which has this colour. */
+  function withPart(colour: [number, number, number]) {
+    const photo = new Uint8ClampedArray(WIDTH * HEIGHT * 4).fill(255);
+    for (let y = 30; y < HEIGHT; y++) {
+      for (let x = 40; x < 100; x++) photo.set(x < 80 ? [40, 60, 160] : colour, (y * WIDTH + x) * 4);
+    }
+    const careful = maskOf(PERSON);
+    return at(combine(careful, maskOf(PERSON, [80, 30, 100, 160, 1]), photo, WIDTH, HEIGHT), 90, 100);
+  }
+
+  it('keeps a part that only the standard model found if it looks like the person', () => {
+    expect(withPart([42, 62, 162])).toBe(1);
+  });
+
+  it('leaves it out if it looks different, such as a sofa', () => {
+    expect(withPart([150, 30, 40])).toBe(0);
+  });
+
+  it('keeps what only the careful model found', () => {
+    const photo = new Uint8ClampedArray(WIDTH * HEIGHT * 4).fill(128);
+    expect(at(combine(maskOf(PERSON), maskOf(), photo, WIDTH, HEIGHT), 60, 100)).toBe(1);
   });
 });

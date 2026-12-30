@@ -147,3 +147,63 @@ export function keepPerson(mask: Float32Array, width: number, height: number, fa
   }
   for (let i = 0; i < count; i++) if (pieces[i] !== 0 && !isKept[pieces[i]!]) mask[i] = 0;
 }
+
+/** Colours are compared in this many steps for each of red, green and blue. */
+const STEPS = 16;
+/** A colour belongs to the person if at least this share of the parts nearby has it. */
+const COMMON = 0.004;
+
+/**
+ * Joins what two models found. `careful` leaves less of the background, but also misses parts of the person,
+ * such as a pale shirt in front of a pale wall. A part that only `standard` found is kept if most of it has the
+ * colours of the person around it. `data` is the photo as RGBA.
+ */
+export function combine(careful: Float32Array, standard: Float32Array, data: Uint8ClampedArray, width: number, height: number): Float32Array {
+  const count = width * height;
+  const reach = Math.round(Math.max(width, height) / 6);
+  const colourAt = (i: number) => (data[i * 4]! >> 4) * STEPS * STEPS + (data[i * 4 + 1]! >> 4) * STEPS + (data[i * 4 + 2]! >> 4);
+  const isDisputed = (i: number) => standard[i]! >= 0.5 && careful[i]! < 0.5;
+  const seen = new Uint8Array(count);
+  const queue = new Int32Array(count);
+  const kept = new Float32Array(count);
+  let hasKept = false;
+  for (let first = 0; first < count; first++) {
+    if (seen[first] || !isDisputed(first)) continue;
+    let end = 0;
+    let [left, top, right, bottom] = [width, height, 0, 0];
+    seen[first] = 1;
+    queue[end++] = first;
+    for (let at = 0; at < end; at++) {
+      const i = queue[at]!;
+      const [x, y] = [i % width, Math.floor(i / width)];
+      left = Math.min(left, x);
+      right = Math.max(right, x);
+      top = Math.min(top, y);
+      bottom = Math.max(bottom, y);
+      for (const next of [x > 0 ? i - 1 : -1, x < width - 1 ? i + 1 : -1, i - width, i + width]) {
+        if (next < 0 || next >= count || seen[next] || !isDisputed(next)) continue;
+        seen[next] = 1;
+        queue[end++] = next;
+      }
+    }
+    const colours = new Uint32Array(STEPS ** 3);
+    let agreed = 0;
+    for (let y = Math.max(0, top - reach); y <= Math.min(height - 1, bottom + reach); y++) {
+      for (let x = Math.max(0, left - reach); x <= Math.min(width - 1, right + reach); x++) {
+        const i = y * width + x;
+        if (standard[i]! < 0.95 || careful[i]! < 0.95) continue;
+        colours[colourAt(i)]!++;
+        agreed++;
+      }
+    }
+    let alike = 0;
+    for (let at = 0; at < end; at++) if (colours[colourAt(queue[at]!)]! >= agreed * COMMON) alike++;
+    if (agreed === 0 || alike < end / 2) continue;
+    hasKept = true;
+    for (let at = 0; at < end; at++) kept[queue[at]!] = 1;
+  }
+  if (!hasKept) return careful;
+  // A little wider, for the soft edge.
+  const near = average(kept, width, height, 4);
+  return careful.map((share, i) => (near[i]! > 0 ? Math.max(share, standard[i]!) : share));
+}

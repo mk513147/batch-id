@@ -405,6 +405,13 @@ describe('backgrounds', () => {
     await settled(t);
     expect(remover.cut.mock.calls.map(([{ model }]) => model)).toEqual(['small', 'small', 'large']);
     expect(t.views()[0]).toMatchObject({ status: 'ready', background: { improved: true } });
+    await t.workspace.save(JPEG);
+    // Going back needs a new cutout and saving again.
+    t.workspace.improve([print(1)], false);
+    expect(t.unsaved()).toBe(1);
+    await settled(t);
+    expect(remover.cut.mock.lastCall![0].model).toBe('small');
+    expect(t.views()[0]!.background).toEqual({ colour: '#ffffff', improved: false });
   });
 
   it('never saves the original background in place of a cutout that failed', async () => {

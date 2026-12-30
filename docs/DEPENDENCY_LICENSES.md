@@ -64,8 +64,7 @@ The background models come from Hugging Face too, are checked the same way, and 
 
 | Model | Licence | Purpose |
 |---|---|---|
-| Longpipe, size `large` (`Longpipe/longpipe`) | MIT, code and weights. Its makers name [the pictures it was trained with](https://longpipe.dev/docs/licensing), all under licences that allow commercial use | Cutting out people |
-| BiRefNet lite, 512 pixels (`studioludens/birefnet-lite-512`) | MIT | Cutting out people more carefully |
+| Longpipe, sizes `large` and `xl` (`Longpipe/longpipe`) | MIT, code and weights. Its makers name [the pictures it was trained with](https://longpipe.dev/docs/licensing), all under licences that allow commercial use | Cutting out people |
 
 The bundle's expression model is not kept. Neither model identifies people. Google's own MediaPipe package is not used: it sends usage data to Google with no documented way to turn that off.
 
